@@ -1,0 +1,20 @@
+{
+  "name": "potluck",
+  "version": "1.0.0",
+  "description": "Potluck — socialize and earn. Talk to strangers, fill your pot with SOL.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^1.98.0",
+    "bs58": "^5.0.0",
+    "express": "^4.21.2",
+    "geoip-lite": "^1.4.10",
+    "ws": "^8.18.0"
+  }
+}

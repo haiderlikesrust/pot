@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Potluck — Socialize and earn</title>
+  <meta name="description" content="Potluck pairs you with a stranger somewhere in the world. Every real conversation adds SOL to your pot. Withdraw any time.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="/" id="brand" aria-label="Potluck home">
+      <svg viewBox="0 0 32 32" width="30" height="30" fill="none" aria-hidden="true">
+        <circle class="brand-coin" cx="16" cy="6.5" r="3" fill="#12b76a"/>
+        <path d="M5 13.5h22" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M7.5 13.5v6.5a8.5 8.5 0 0 0 17 0v-6.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>potluck</span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#pool">The pool</a>
+      <a href="#fair">Fair play</a>
+    </nav>
+    <div class="nav-right">
+      <span class="pill pill-demo" id="demo-pill" hidden title="No treasury wallet is configured, so pots and withdrawals are simulated.">Demo</span>
+      <span class="online-chip" title="People on Potluck right now"><span class="live-dot"></span><span><b id="nav-online">–</b> online</span></span>
+      <button class="pot-chip" id="pot-chip" type="button" aria-label="Your pot. Open withdraw.">
+        <span class="pot-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="18" height="18" fill="none">
+            <circle cx="16" cy="6.5" r="3" fill="currentColor"/>
+            <path d="M5 13.5h22" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <path d="M7.5 13.5v6.5a8.5 8.5 0 0 0 17 0v-6.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="pot-text">
+          <span class="pot-label">Your pot</span>
+          <span class="pot-amt"><span id="pot-amt">0.00000</span> <small>SOL</small></span>
+        </span>
+        <span class="pot-cta">Withdraw</span>
+      </button>
+      <button class="btn btn-primary nav-cta" id="start-btn-nav" type="button">Start talking</button>
+    </div>
+  </div>
+</header>
+
+<!-- ───────────── Home ───────────── -->
+<main id="view-home">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">Socialize and earn</p>
+      <h1>Talk to strangers.<br><span class="hl">Fill your pot.</span></h1>
+      <p class="lede">Potluck pairs you with someone new, anywhere in the world. Every real conversation drops a little SOL into your pot, and it's yours to withdraw whenever you like.</p>
+      <div class="cta-row">
+        <button class="btn btn-primary btn-lg" id="start-btn" type="button">Start talking</button>
+        <a class="btn btn-ghost btn-lg" href="#how">How it works</a>
+      </div>
+      <dl class="stats">
+        <div><dt><span class="live-dot"></span>Online now</dt><dd id="stat-online">–</dd></div>
+        <div><dt>Reward pool</dt><dd><span id="stat-pool">–</span> <small>SOL</small></dd></div>
+        <div><dt>Per message now</dt><dd><span id="stat-reward">–</span> <small>SOL</small></dd></div>
+        <div><dt>Paid out</dt><dd><span id="stat-paid">–</span> <small>SOL</small></dd></div>
+      </dl>
+    </div>
+
+    <div class="hero-art" aria-hidden="true">
+      <div class="mock">
+        <div class="mock-top">
+          <img class="flag" src="https://flagcdn.com/jp.svg" alt="" width="28" height="21">
+          <div>
+            <strong>Stranger from Japan</strong>
+            <span>Their pot · 0.01820 SOL</span>
+          </div>
+          <span class="mock-next">Next</span>
+        </div>
+        <div class="mock-body">
+          <div class="msg them"><div class="bubble">it's 3am here and I can't sleep, what's your excuse?</div></div>
+          <div class="msg me"><div class="bubble">lunch break. what's keeping you up?</div><span class="tag earned">+0.00025 SOL</span></div>
+          <div class="msg them"><div class="bubble">honestly? thinking about ramen</div></div>
+          <div class="msg me"><div class="bubble">ok now I'm hungry too, which kind?</div><span class="tag earned">+0.00025 SOL</span></div>
+        </div>
+      </div>
+      <div class="mock-pot">
+        <span>Your pot</span>
+        <strong>0.00436 <small>SOL</small></strong>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="how">
+    <h2>Three steps. No sign-up.</h2>
+    <div class="steps">
+      <article>
+        <span class="num">1</span>
+        <h3>Get matched</h3>
+        <p>Hit start and we connect you with a random stranger. You'll see which country they're in and how full their pot is.</p>
+      </article>
+      <article>
+        <span class="num">2</span>
+        <h3>Actually talk</h3>
+        <p>Each message that gets a reply adds SOL to your pot, and the bigger the reward pool, the more each one pays. Not feeling it? Tap Next and meet someone else.</p>
+      </article>
+      <article>
+        <span class="num">3</span>
+        <h3>Withdraw any time</h3>
+        <p>Your pot is saved in this browser. Paste a Solana address or connect Phantom and it's sent straight to your wallet.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="band split" id="pool">
+    <div>
+      <h2>Where the SOL comes from</h2>
+      <p>Potluck is funded by pump.fun creator fees. Every trade of the Potluck token pays a small fee to the creator wallet, and those fees go into the reward pool that fills everyone's pots.</p>
+      <p>More trading means a bigger pool. If the pool ever runs dry, earning pauses until it refills. What's already in your pot stays yours.</p>
+      <p class="pool-links">
+        <a class="btn btn-ghost" id="pump-link" href="#" target="_blank" rel="noopener" hidden>View the token on pump.fun ↗</a>
+        <a class="btn btn-ghost" id="treasury-link" href="#" target="_blank" rel="noopener" hidden>See the pool wallet ↗</a>
+      </p>
+    </div>
+    <ol class="flow" aria-label="How fees reach your pot">
+      <li><span>Token trades on pump.fun</span></li>
+      <li><span>Creator fees</span></li>
+      <li><span>Reward pool</span><b id="flow-pool">–</b></li>
+      <li class="flow-end"><span>Your pot</span></li>
+    </ol>
+  </section>
+
+  <section class="band" id="fair">
+    <h2>Fair play</h2>
+    <div class="rules">
+      <div>
+        <h3 class="yes">Adds to your pot</h3>
+        <ul>
+          <li>Messages the other person replies to</li>
+          <li>Back-and-forth conversation at a human pace</li>
+          <li>Saying something new each time</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="no">Doesn't</h3>
+        <ul>
+          <li>Spam, copy-paste and keyboard mashing</li>
+          <li>Rapid-fire messages or talking to no one</li>
+          <li>Chatting with yourself from the same network</li>
+        </ul>
+      </div>
+    </div>
+    <p class="fine" id="fine-economics"></p>
+  </section>
+
+  <section class="closer">
+    <h2>Someone out there is waiting to chat.</h2>
+    <button class="btn btn-primary btn-lg" id="start-btn-2" type="button">Start talking</button>
+  </section>
+
+  <footer class="foot">
+    <span>© Potluck · Socialize and earn</span>
+    <span>18+ only. Rewards are paid from the pool while it has funds and aren't guaranteed.</span>
+  </footer>
+</main>
+
+<!-- ───────────── Chat ───────────── -->
+<main id="view-chat" hidden>
+  <div class="chat">
+    <div class="stage" id="stage-search">
+      <div class="radar"><span></span><span></span><span></span></div>
+      <h2>Finding someone to talk to…</h2>
+      <p id="search-sub">Hang tight, this usually takes a few seconds.</p>
+      <button class="btn btn-ghost" id="cancel-search" type="button">Cancel</button>
+    </div>
+
+    <div class="room" id="stage-room" hidden>
+      <div class="partner">
+        <span class="flag-wrap"><img class="flag" id="p-flag" alt="" width="32" height="24"><span class="flag-fallback" id="p-flag-fallback">?</span></span>
+        <div class="partner-meta">
+          <strong id="p-name">Stranger</strong>
+          <span>Their pot · <b id="p-pot">0.00000</b> SOL</span>
+        </div>
+        <div class="partner-actions">
+          <button class="btn btn-quiet" id="report-btn" type="button" title="Report and leave">Report</button>
+          <button class="btn btn-ghost" id="stop-btn" type="button">Stop</button>
+          <button class="btn btn-primary" id="next-btn" type="button">Next</button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages" aria-live="polite"></div>
+      <div class="typing" id="typing" hidden><span></span><span></span><span></span></div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <input id="msg-input" type="text" maxlength="500" placeholder="Say something…" aria-label="Message" enterkeyhint="send">
+        <button class="btn btn-primary" type="submit" aria-label="Send">Send</button>
+      </form>
+      <div class="ended" id="ended" hidden>
+        <span id="ended-text">The stranger left.</span>
+        <div>
+          <button class="btn btn-ghost" id="home-btn" type="button">Back home</button>
+          <button class="btn btn-primary" id="again-btn" type="button">Find someone new</button>
+        </div>
+      </div>
+      <p class="hint" id="hint" role="status"></p>
+    </div>
+  </div>
+</main>
+
+<!-- ───────────── Dialogs ───────────── -->
+<dialog id="age-dialog" class="modal">
+  <form method="dialog">
+    <h2>Before you jump in</h2>
+    <ul class="checks">
+      <li>You're 18 or older.</li>
+      <li>Be kind. You're talking to a real person.</li>
+      <li>Don't share personal details, and never send money to anyone you meet here.</li>
+    </ul>
+    <p class="fine">Chats aren't stored. You can leave or report at any time.</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" value="cancel">Not now</button>
+      <button class="btn btn-primary" value="ok">I'm 18+, let's go</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="withdraw-dialog" class="modal">
+  <form id="withdraw-form">
+    <button class="modal-x" type="button" id="withdraw-close" aria-label="Close">×</button>
+    <h2>Your pot</h2>
+    <p class="big-amt"><span id="w-amt">0.00000</span> <small>SOL</small></p>
+    <p class="fine" id="w-totals"></p>
+
+    <div id="w-entry">
+      <label for="w-address">Send to Solana address</label>
+      <div class="addr-row">
+        <input id="w-address" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. 7xKX…gAsU">
+        <button class="btn btn-ghost" type="button" id="phantom-btn" hidden>Use Phantom</button>
+      </div>
+      <p class="w-msg" id="w-msg" role="alert"></p>
+      <div class="modal-actions">
+        <button class="btn btn-primary btn-wide" type="submit" id="w-submit">Withdraw everything</button>
+      </div>
+      <p class="fine" id="w-note"></p>
+    </div>
+
+    <div id="w-done" hidden>
+      <div class="done-badge">✓</div>
+      <p id="w-done-text"></p>
+      <a class="btn btn-ghost btn-wide" id="w-done-link" href="#" target="_blank" rel="noopener" hidden>View transaction ↗</a>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

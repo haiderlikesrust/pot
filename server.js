@@ -1,0 +1,696 @@
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const express = require('express');
+const { WebSocketServer } = require('ws');
+const web3 = require('@solana/web3.js');
+const bs58 = require('bs58');
+
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* no .env file */ }
+
+let geoip = null;
+try { geoip = require('geoip-lite'); } catch { /* optional: falls back to proxy headers */ }
+
+// ───────────────────────────── config ─────────────────────────────
+
+const LAMPORTS = 1_000_000_000;
+const sol = (v, fallback) => Math.round((Number(v) > 0 ? Number(v) : fallback) * LAMPORTS);
+
+function loadTreasury() {
+  const raw = (process.env.TREASURY_SECRET_KEY || '').trim();
+  if (!raw) return null;
+  try {
+    const bytes = raw.startsWith('[') ? Uint8Array.from(JSON.parse(raw)) : bs58.decode(raw);
+    return web3.Keypair.fromSecretKey(bytes);
+  } catch {
+    console.error('TREASURY_SECRET_KEY is set but could not be read (expected a base58 string or a JSON byte array). Refusing to start.');
+    process.exit(1);
+  }
+}
+
+const treasury = loadTreasury();
+const DEMO = !treasury;
+
+const cfg = {
+  port: Number(process.env.PORT) || 3000,
+  rpcUrl: process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
+  // The public origin (e.g. https://potluck.lat). When set, only pages on it may open a chat connection.
+  appOrigin: (process.env.APP_ORIGIN || '').trim().replace(/\/+$/, ''),
+  // Each earning message pays this share of whatever is in the pool right now, so rewards rise
+  // automatically as creator fees come in, up to the ceiling below.
+  poolShare: Number(process.env.POOL_SHARE_PER_MESSAGE) > 0 ? Math.min(Number(process.env.POOL_SHARE_PER_MESSAGE), 0.01) : 0.00001,
+  maxReward: sol(process.env.MAX_REWARD_PER_MESSAGE_SOL, 0.001),
+  minWithdraw: sol(process.env.MIN_WITHDRAW_SOL, 0.001),
+  dailyCap: sol(process.env.DAILY_CAP_SOL, 0.1),
+  demoPool: sol(process.env.DEMO_POOL_SOL, 25),
+  trustProxy: process.env.TRUST_PROXY === '1',
+  // Two people on the same network can't earn from each other once real SOL is on the line.
+  allowSameIp: process.env.ALLOW_SAME_IP ? process.env.ALLOW_SAME_IP === '1' : DEMO,
+  pumpUrl: /^https:\/\/pump\.fun\//.test(process.env.PUMP_FUN_URL || '') ? process.env.PUMP_FUN_URL : '',
+};
+
+const REWARD_UNIT = 10_000;        // rewards move in steps of 0.00001 SOL
+const FEE_RESERVE = 1_000_000;     // lamports kept back in the treasury for network fees
+const MAX_TEXT = 500;
+const QUAL_GAP_MS = 1500;          // min gap between two earning messages
+const MAX_PENDING = 2;             // messages that can wait on a reply before earning pauses
+const WITHDRAW_COOLDOWN_MS = 30_000;
+const MAX_SOCKETS_PER_IP = 8;
+const STOP_GRACE_MS = 8000;        // how long a stopping server waits for a withdrawal in flight
+
+const connection = DEMO ? null : new web3.Connection(cfg.rpcUrl, 'confirmed');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ───────────────────────────── storage ─────────────────────────────
+
+// Demo and live pots never share a file, so play money can't become a real liability.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, DEMO ? 'demo.json' : 'live.json');
+const LOCK_FILE = path.join(DATA_DIR, DEMO ? 'demo.lock' : 'live.lock');
+
+const emptyDb = () => ({ users: {}, stats: { paidOut: 0, earned: 0, messages: 0 }, demoSpent: 0, withdrawals: [], reports: [] });
+let db = emptyDb();
+let totalPots = 0;
+
+// starting → standby (waiting for the data) → active (serving) → stopping.
+let state = 'starting';
+let hasLock = false;
+
+function loadDb() {
+  try {
+    db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) };
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw new Error(`Could not read ${DB_FILE}: ${e.message}`);
+    db = emptyDb();
+  }
+  totalPots = Object.values(db.users).reduce((n, u) => n + u.pot, 0);
+}
+
+let saveTimer = null;
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!hasLock) return;   // only the server that owns the data may write it
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DB_FILE);
+}
+function save() { if (!saveTimer) saveTimer = setTimeout(saveNow, 800); }
+
+// ───────────────────────────── data lock (zero-downtime hand-over) ─────────────────────────────
+//
+// During an update two servers run side by side for a moment. Only one may own the pots, so the
+// owner holds a lock file next to the data. The new server waits in standby (healthy, serving the
+// page, holding chat connections) until the old one saves and lets go, then loads the data and takes over.
+
+const LOCK_ID = crypto.randomBytes(8).toString('hex');
+const LOCK_STALE_MS = 10_000;
+let heartbeat = null;
+
+const readLock = () => { try { return JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch { return null; } };
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+function tryLock() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    fs.writeFileSync(LOCK_FILE, JSON.stringify({ id: LOCK_ID, host: os.hostname(), pid: process.pid }), { flag: 'wx' });
+    return true;
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+  }
+  // Someone holds it. Clear it only if they are certainly gone (crashed without letting go).
+  try {
+    const age = Date.now() - fs.statSync(LOCK_FILE).mtimeMs;
+    const owner = readLock();
+    const ownerDied = owner && owner.host === os.hostname() && owner.pid !== process.pid && !pidAlive(owner.pid);
+    if (age > LOCK_STALE_MS || ownerDied) fs.unlinkSync(LOCK_FILE);
+  } catch { /* it changed under us; the next attempt sorts it out */ }
+  return false;
+}
+
+function keepLock() {
+  heartbeat = setInterval(() => {
+    const owner = readLock();
+    if (!owner || owner.id !== LOCK_ID) {
+      console.error('[potluck] lost the data lock to another server; stopping so the pots are never written twice');
+      hasLock = false;
+      process.exit(1);
+    }
+    try { const now = new Date(); fs.utimesSync(LOCK_FILE, now, now); } catch { /* next beat */ }
+  }, 2000);
+}
+
+function releaseLock() {
+  clearInterval(heartbeat);
+  if (!hasLock) return;
+  hasLock = false;
+  const owner = readLock();
+  if (owner && owner.id === LOCK_ID) { try { fs.unlinkSync(LOCK_FILE); } catch { /* already gone */ } }
+}
+
+// ───────────────────────────── reward pool ─────────────────────────────
+
+let treasuryBalance = 0;
+async function refreshTreasury() {
+  if (DEMO) return;
+  try { treasuryBalance = await connection.getBalance(treasury.publicKey, 'confirmed'); }
+  catch (e) { console.warn('Treasury balance check failed:', e.message); }
+}
+
+// SOL that is in the pool and not yet promised to anyone's pot.
+function poolAvailable() {
+  if (DEMO) return Math.max(0, cfg.demoPool - db.demoSpent);
+  return Math.max(0, treasuryBalance - totalPots - FEE_RESERVE);
+}
+
+// What one earning message pays right now: the biggest amount the pool can sustain.
+function currentReward() {
+  const pool = poolAvailable();
+  if (pool < REWARD_UNIT) return 0;
+  const share = Math.max(REWARD_UNIT, pool * cfg.poolShare);
+  const amount = Math.round(Math.min(share, cfg.maxReward) / REWARD_UNIT) * REWARD_UNIT;
+  return Math.min(amount, Math.floor(pool / REWARD_UNIT) * REWARD_UNIT);
+}
+
+// ───────────────────────────── helpers ─────────────────────────────
+
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const today = () => new Date().toISOString().slice(0, 10);
+const send = (s, msg) => { if (s.ws.readyState === 1) s.ws.send(JSON.stringify(msg)); };
+const normalize = (t) => t.toLowerCase().replace(/\s+/g, ' ').trim();
+
+function clientIp(req) {
+  if (cfg.trustProxy) {
+    const xf = req.headers['x-forwarded-for'];
+    if (xf) return String(xf).split(',')[0].trim();
+  }
+  return (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+}
+
+const isPrivateIp = (ip) =>
+  /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(ip) || ip === '';
+
+function countryFor(req, ip, hint) {
+  const cf = String(req.headers['cf-ipcountry'] || '').toUpperCase();
+  if (cfg.trustProxy && /^[A-Z]{2}$/.test(cf) && cf !== 'XX' && cf !== 'T1') return cf;
+  const hit = geoip && geoip.lookup(ip);
+  if (hit && hit.country) return hit.country;
+  // Local development only: there is no public IP to look up, so take the browser's region.
+  if (isPrivateIp(ip) && typeof hint === 'string' && /^[A-Z]{2}$/.test(hint)) return hint;
+  return null;
+}
+
+function rollDay(u) {
+  const d = today();
+  if (u.day !== d) { u.day = d; u.dayEarned = 0; }
+}
+
+// ───────────────────────────── sessions & matching ─────────────────────────────
+
+const sessions = new Set();
+const byUid = new Map();
+const ipCounts = new Map();
+const waiting = [];
+const withdrawing = new Set();   // uids with a withdrawal in progress
+const inFlight = new Set();      // withdrawal records this server is working on right now
+
+function dequeue(s) {
+  const i = waiting.indexOf(s);
+  if (i >= 0) waiting.splice(i, 1);
+}
+
+function enqueue(s) {
+  if (s.partner) endChat(s, 'skipped');
+  if (!waiting.includes(s)) { s.waitingSince = Date.now(); waiting.push(s); }
+  send(s, { type: 'searching' });
+  matchmake();
+}
+
+function compatible(a, b) {
+  if (a.uid === b.uid) return false;
+  const justMet = a.lastPartnerUid === b.uid || b.lastPartnerUid === a.uid;
+  if (!justMet) return true;
+  // Don't hand someone straight back to the person they skipped, unless nobody else turns up.
+  const now = Date.now();
+  return now - a.waitingSince > 4000 && now - b.waitingSince > 4000;
+}
+
+function matchmake() {
+  for (let i = 0; i < waiting.length; i++) {
+    for (let j = i + 1; j < waiting.length; j++) {
+      const a = waiting[i], b = waiting[j];
+      if (!compatible(a, b)) continue;
+      waiting.splice(j, 1); waiting.splice(i, 1);
+      pair(a, b);
+      i--; break;
+    }
+  }
+}
+
+function pair(a, b) {
+  for (const [me, them] of [[a, b], [b, a]]) {
+    me.partner = them;
+    me.pending = []; me.recent = []; me.lastQualAt = 0;
+    send(me, { type: 'matched', partner: { cc: them.cc, pot: them.user.pot } });
+  }
+}
+
+function endChat(s, reason) {
+  const p = s.partner;
+  if (!p) return;
+  s.partner = null; p.partner = null;
+  s.pending = []; p.pending = [];
+  s.lastPartnerUid = p.uid; p.lastPartnerUid = s.uid;
+  send(p, { type: 'ended', reason });
+}
+
+// Tells someone (and whoever they're talking to) what their pot holds after it changed outside a chat.
+function pushPot(uid) {
+  const s = byUid.get(uid);
+  if (!s) return;
+  send(s, { type: 'pot', pot: s.user.pot, withdrawn: s.user.withdrawn });
+  if (s.partner) send(s.partner, { type: 'partner_pot', pot: s.user.pot });
+}
+
+// ───────────────────────────── earning ─────────────────────────────
+
+// Returns null if the message can earn, otherwise the reason it can't.
+function judge(s, norm) {
+  const p = s.partner;
+  const letters = (norm.match(/[\p{L}\p{N}]/gu) || []).length;
+  if (norm.length < 3 || letters < 2) return 'low_effort';
+  if (/(.)\1{5,}/u.test(norm)) return 'low_effort';
+  if (norm.length >= 6 && new Set(norm.replace(/\s/g, '')).size <= 2) return 'low_effort';
+  if (s.recent.includes(norm)) return 'duplicate';
+  if (p.recent.length && p.recent[p.recent.length - 1] === norm) return 'duplicate';
+  if (!cfg.allowSameIp && p.ip === s.ip) return 'same_network';
+  if (Date.now() - s.lastQualAt < QUAL_GAP_MS) return 'too_fast';
+  if (s.pending.length >= MAX_PENDING) return 'waiting';
+  return null;
+}
+
+// Pays out messages that were waiting on a reply.
+function settle(s) {
+  if (!s.pending.length) return;
+  const u = s.user;
+  rollDay(u);
+  const paid = [];
+  let total = 0;
+  let blocked = null;
+  for (const id of s.pending) {
+    const room = Math.floor((cfg.dailyCap - u.dayEarned) / REWARD_UNIT) * REWARD_UNIT;
+    if (room <= 0) { blocked = 'cap'; break; }
+    const amount = Math.min(currentReward(), room);
+    if (amount <= 0) { blocked = 'pool'; break; }
+    u.pot += amount; u.earned += amount; u.dayEarned += amount;
+    totalPots += amount;
+    db.stats.earned += amount;
+    if (DEMO) db.demoSpent += amount;
+    total += amount;
+    paid.push({ id, amount });
+  }
+  s.pending = [];
+  if (paid.length) {
+    save();
+    send(s, { type: 'earn', items: paid, amount: total, pot: u.pot });
+    if (s.partner) send(s.partner, { type: 'partner_pot', pot: u.pot });
+  }
+  if (blocked) send(s, { type: 'noearn', reason: blocked });
+}
+
+function onMsg(s, m) {
+  const p = s.partner;
+  if (!p) return;
+  const text = typeof m.text === 'string' ? m.text.trim().slice(0, MAX_TEXT) : '';
+  if (!text) return;
+  const id = typeof m.id === 'string' ? m.id.slice(0, 16) : '';
+
+  // Flood guard: drop anything past 6 messages in 4 seconds.
+  const now = Date.now();
+  s.flood = s.flood.filter((t) => now - t < 4000);
+  if (s.flood.length >= 6) return send(s, { type: 'dropped', id });
+  s.flood.push(now);
+
+  send(p, { type: 'msg', text });
+  db.stats.messages++;
+
+  const norm = normalize(text);
+  const verdict = judge(s, norm);
+  s.recent.push(norm);
+  if (s.recent.length > 8) s.recent.shift();
+
+  if (verdict) {
+    send(s, { type: 'noearn', reason: verdict, id });
+  } else {
+    // A message only earns once the other person answers — talking *with* someone, not at them.
+    s.lastQualAt = now;
+    s.pending.push(id);
+    send(s, { type: 'queued', id });
+  }
+
+  // This message is a reply to whatever the partner had waiting.
+  settle(p);
+}
+
+// ───────────────────────────── withdrawals ─────────────────────────────
+//
+// The SOL leaves the pot before anything is sent, and the transfer's signature is saved before it
+// goes out. So whatever happens next (a crash, an update, a lost connection) the transfer can be
+// looked up on-chain and is either completed or refunded, never paid twice and never lost.
+
+function refundWithdrawal(w, status) {
+  const u = db.users[w.uid];
+  w.status = status;
+  if (u) { u.pot += w.amount; totalPots += w.amount; }
+  saveNow();
+  pushPot(w.uid);
+}
+
+function completeWithdrawal(w) {
+  const u = db.users[w.uid];
+  w.status = DEMO ? 'simulated' : 'confirmed';
+  if (u) u.withdrawn += w.amount;
+  db.stats.paidOut += w.amount;
+  saveNow();
+  pushPot(w.uid);
+}
+
+// Looks a sent transfer up on-chain: 'confirmed', 'failed', 'expired', or null while still undecided.
+async function chainOutcome(w) {
+  const height = await connection.getBlockHeight('finalized');
+  const st = (await connection.getSignatureStatuses([w.signature], { searchTransactionHistory: true })).value[0];
+  if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) return st.err ? 'failed' : 'confirmed';
+  // Not on-chain, and the chain has moved past the last block it could have landed in: it never will.
+  if (!st && w.lastValidBlockHeight && height > w.lastValidBlockHeight) return 'expired';
+  return null;
+}
+
+function applyOutcome(w, outcome) {
+  if (outcome === 'confirmed') completeWithdrawal(w); else refundWithdrawal(w, outcome);
+}
+
+// Finishes withdrawals left open by a restart, an update or a flaky connection.
+let reconciling = false;
+async function reconcileWithdrawals() {
+  if (DEMO || state !== 'active' || reconciling) return;
+  reconciling = true;
+  try {
+    for (const w of db.withdrawals) {
+      if ((w.status !== 'pending' && w.status !== 'unconfirmed') || inFlight.has(w)) continue;
+      if (!w.signature) { refundWithdrawal(w, 'failed'); continue; }   // stopped before anything was signed
+      try {
+        const outcome = await chainOutcome(w);
+        if (outcome) { applyOutcome(w, outcome); console.log(`[potluck] withdrawal ${w.signature} resolved: ${outcome}`); }
+      } catch (e) { console.warn('Could not check a pending withdrawal:', e.message); }
+    }
+  } finally { reconciling = false; }
+}
+
+async function onWithdraw(s, m) {
+  const u = s.user, uid = s.uid;
+  const fail = (message) => send(s, { type: 'withdraw_error', message });
+
+  let dest;
+  try { dest = new web3.PublicKey(String(m.address || '').trim()); }
+  catch { return fail('That doesn’t look like a Solana address.'); }
+  if (!web3.PublicKey.isOnCurve(dest.toBytes())) return fail('Please use a regular wallet address.');
+  if (state !== 'active') return fail('Potluck is updating. Try again in a few seconds.');
+  if (withdrawing.has(uid)) return fail('A withdrawal is already on its way.');
+  if (u.pot < cfg.minWithdraw) return fail(`You need at least ${cfg.minWithdraw / LAMPORTS} SOL in your pot to withdraw.`);
+  if (Date.now() - (u.lastWithdrawAt || 0) < WITHDRAW_COOLDOWN_MS) return fail('Give it a moment before withdrawing again.');
+
+  withdrawing.add(uid);
+  let w = null;
+  try {
+    if (!DEMO) {
+      await refreshTreasury();
+      if (state !== 'active') return fail('Potluck is updating. Try again in a few seconds.');
+    }
+    const amount = u.pot;
+    if (amount < cfg.minWithdraw) return fail('Your pot changed. Try again.');
+    if (!DEMO && treasuryBalance < amount + 5000) return fail('The pool is being topped up. Try again shortly.');
+
+    u.pot = 0; totalPots -= amount; u.lastWithdrawAt = Date.now();
+    w = { uid, to: dest.toBase58(), amount, at: new Date().toISOString(), status: 'pending', signature: null, lastValidBlockHeight: null };
+    db.withdrawals.push(w);
+    inFlight.add(w);
+    saveNow();
+
+    const reply = (extra) => send(s, { type: 'withdrawn', amount, signature: w.signature, simulated: DEMO, pot: u.pot, ...extra });
+
+    if (DEMO) { completeWithdrawal(w); return reply(); }
+
+    let tx, blockhash, lastValidBlockHeight;
+    try {
+      ({ blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed'));
+      tx = new web3.Transaction({ feePayer: treasury.publicKey, blockhash, lastValidBlockHeight })
+        .add(web3.SystemProgram.transfer({ fromPubkey: treasury.publicKey, toPubkey: dest, lamports: amount }));
+      tx.sign(treasury);
+    } catch (e) {
+      console.error('Withdrawal could not be prepared:', e.message);
+      refundWithdrawal(w, 'failed');
+      return fail('The Solana network didn’t respond. Your pot is untouched.');
+    }
+    w.signature = bs58.encode(tx.signature);
+    w.lastValidBlockHeight = lastValidBlockHeight;
+    saveNow();
+
+    let outcome = null;
+    try {
+      await connection.sendRawTransaction(tx.serialize());
+      const res = await connection.confirmTransaction({ signature: w.signature, blockhash, lastValidBlockHeight }, 'confirmed');
+      outcome = res.value.err ? 'failed' : 'confirmed';
+    } catch (e) {
+      if (e instanceof web3.SendTransactionError) {
+        // The RPC refused it outright, so it was never broadcast.
+        console.error('Withdrawal rejected by the RPC:', e.message);
+        outcome = 'failed';
+      } else {
+        // Unclear whether it went through: ask the chain rather than guess.
+        console.error(`Withdrawal ${w.signature} outcome unclear:`, e.message);
+        outcome = await chainOutcome(w).catch(() => null);
+      }
+    }
+
+    if (outcome === 'confirmed') { completeWithdrawal(w); refreshTreasury(); return reply(); }
+    if (outcome) { refundWithdrawal(w, outcome); return fail('The transfer didn’t go through. Your pot is untouched.'); }
+    // Still undecided: reconcileWithdrawals() completes or refunds it once the chain settles.
+    return reply({ pending: true });
+  } catch (e) {
+    console.error('Withdrawal error:', e);
+    if (w && w.status === 'pending' && !w.signature) refundWithdrawal(w, 'failed');
+    fail('Something went wrong. If your pot looks wrong, it will correct itself within a couple of minutes.');
+  } finally {
+    withdrawing.delete(uid);
+    if (w) inFlight.delete(w);
+  }
+}
+
+// ───────────────────────────── connection lifecycle ─────────────────────────────
+
+function onHello(s, m) {
+  if (s.user) return;
+  const token = typeof m.token === 'string' && /^[a-f0-9]{64}$/.test(m.token)
+    ? m.token : crypto.randomBytes(32).toString('hex');
+  const uid = sha256(token).slice(0, 32);   // the token itself is never stored
+
+  const older = byUid.get(uid);
+  if (older) {
+    send(older, { type: 'replaced' });
+    dropSession(older);
+    older.ws.close(4000, 'replaced');
+  }
+
+  let u = db.users[uid];
+  if (!u) {
+    u = db.users[uid] = { pot: 0, earned: 0, withdrawn: 0, day: today(), dayEarned: 0, created: Date.now() };
+    save();
+  }
+  s.uid = uid; s.user = u;
+  s.cc = countryFor(s.req, s.ip, m.region);
+  byUid.set(uid, s);
+
+  send(s, {
+    type: 'welcome',
+    token,
+    me: { pot: u.pot, earned: u.earned, withdrawn: u.withdrawn, cc: s.cc },
+    config: {
+      demo: DEMO,
+      maxReward: cfg.maxReward,
+      minWithdraw: cfg.minWithdraw,
+      dailyCap: cfg.dailyCap,
+      pumpUrl: cfg.pumpUrl,
+      treasury: treasury ? treasury.publicKey.toBase58() : null,
+    },
+  });
+  send(s, statsMsg());
+}
+
+function onMessage(s, raw) {
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+  if (!m || typeof m.type !== 'string') return;
+  if (m.type === 'hello') return onHello(s, m);
+  if (!s.user) return;
+  switch (m.type) {
+    case 'find': return enqueue(s);
+    case 'stop': dequeue(s); return endChat(s, 'left');
+    case 'msg': return onMsg(s, m);
+    case 'typing': if (s.partner) send(s.partner, { type: 'typing', on: !!m.on }); return;
+    case 'withdraw': onWithdraw(s, m).catch((e) => console.error(e)); return;
+    case 'report':
+      if (!s.partner) return;
+      // No transcript is kept — just who flagged whom, so repeat offenders can be spotted.
+      db.reports.push({ by: s.uid, against: s.partner.uid, at: new Date().toISOString() });
+      save();
+      return endChat(s, 'left');
+  }
+}
+
+function dropSession(s) {
+  if (s.dropped) return;
+  s.dropped = true;
+  dequeue(s);
+  endChat(s, 'left');
+  sessions.delete(s);
+  if (s.uid && byUid.get(s.uid) === s) byUid.delete(s.uid);
+  const n = (ipCounts.get(s.ip) || 1) - 1;
+  if (n <= 0) ipCounts.delete(s.ip); else ipCounts.set(s.ip, n);
+}
+
+function statsMsg() {
+  return { type: 'stats', online: byUid.size, pool: poolAvailable(), paidOut: db.stats.paidOut, reward: currentReward() };
+}
+
+// ───────────────────────────── http + ws ─────────────────────────────
+
+const app = express();
+app.disable('x-powered-by');
+
+// Docker's health check. A standby (the new server during an update, waiting for the old one to
+// hand over the data) counts as healthy: that is what lets the old one be stopped.
+app.get('/api/health', (_req, res) => {
+  const ok = state !== 'stopping';
+  res.status(ok ? 200 : 503).set('Cache-Control', 'no-store').json({ ok, state, mode: DEMO ? 'demo' : 'live' });
+});
+app.get('/api/stats', (_req, res) => {
+  if (state !== 'active') return res.status(503).set('Retry-After', '1').json({ ok: false, state });
+  res.set('Cache-Control', 'no-store').json(statsMsg());
+});
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({
+  server, path: '/ws', maxPayload: 8 * 1024,
+  verifyClient: cfg.appOrigin ? ({ origin }) => origin === cfg.appOrigin : undefined,
+});
+
+wss.on('connection', (ws, req) => {
+  if (state === 'stopping') return ws.close(1012, 'restarting');
+  const ip = clientIp(req);
+  const count = (ipCounts.get(ip) || 0) + 1;
+  if (count > MAX_SOCKETS_PER_IP) return ws.close(4008, 'too many connections');
+  ipCounts.set(ip, count);
+
+  const s = {
+    ws, req, ip, uid: null, user: null, cc: null, partner: null,
+    waitingSince: 0, lastPartnerUid: null, pending: [], recent: [], lastQualAt: 0, flood: [],
+    backlog: [], alive: true, dropped: false,
+  };
+  sessions.add(s);
+
+  ws.on('pong', () => { s.alive = true; });
+  ws.on('close', () => dropSession(s));
+  ws.on('error', () => {});
+  ws.on('message', (raw) => {
+    if (state === 'active') return onMessage(s, raw);
+    // Standby: hold what arrives and answer the moment this server takes over.
+    if (state !== 'stopping' && s.backlog.length < 20) s.backlog.push(raw);
+  });
+});
+
+setInterval(() => { if (state === 'active') matchmake(); }, 1000);
+setInterval(() => {
+  if (state !== 'active') return;
+  const msg = statsMsg();
+  for (const s of sessions) if (s.user) send(s, msg);
+}, 4000);
+setInterval(() => {
+  for (const s of sessions) {
+    if (!s.alive) { s.ws.terminate(); continue; }
+    s.alive = false;
+    s.ws.ping();
+  }
+}, 30_000);
+
+// ───────────────────────────── start, take over, stop ─────────────────────────────
+
+function activate() {
+  hasLock = true;
+  try { loadDb(); }
+  catch (e) { console.error(e.message); releaseLock(); process.exit(1); }
+  keepLock();
+  state = 'active';
+  console.log(DEMO
+    ? '[potluck] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
+    : `[potluck] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
+
+  if (!DEMO) {
+    refreshTreasury().then(reconcileWithdrawals);
+    setInterval(refreshTreasury, 30_000);
+    setInterval(reconcileWithdrawals, 30_000);
+  }
+  // Answer everyone who connected while this server was waiting.
+  for (const s of sessions) {
+    const held = s.backlog; s.backlog = [];
+    for (const raw of held) onMessage(s, raw);
+  }
+}
+
+function start() {
+  server.listen(cfg.port, () => {
+    console.log(`[potluck] listening on http://localhost:${cfg.port}`);
+    if (!geoip) console.log('[potluck] geoip-lite not installed: countries come from proxy headers only.');
+  });
+  state = 'standby';
+  let announced = false;
+  const attempt = () => {
+    if (state !== 'standby') return;
+    let got = false;
+    try { got = tryLock(); } catch (e) { console.error('[potluck] data lock error:', e.message); }
+    if (got) return activate();
+    if (!announced) { announced = true; console.log('[potluck] standby: waiting for the running server to hand over the data'); }
+    setTimeout(attempt, 250);
+  };
+  attempt();
+}
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  const wasActive = state === 'active';
+  state = 'stopping';
+  console.log('[potluck] stopping');
+  server.close();
+  // 1012 = "service restart": browsers reconnect straight away and land on the new server.
+  for (const s of sessions) s.ws.close(1012, 'restarting');
+  if (wasActive) {
+    const deadline = Date.now() + STOP_GRACE_MS;
+    while (inFlight.size && Date.now() < deadline) await sleep(100);
+    try { saveNow(); } catch (e) { console.error('[potluck] final save failed:', e.message); }
+    releaseLock();
+    console.log('[potluck] data handed over');
+  }
+  process.exit(0);
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+// Process managers that can't send signals (PM2 on Windows) ask for a clean stop this way.
+process.on('message', (m) => { if (m === 'shutdown') shutdown(); });
+
+start();
