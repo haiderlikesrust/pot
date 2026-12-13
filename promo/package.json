@@ -1,0 +1,17 @@
+{
+  "name": "banter-promo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Banter promo video (Remotion)",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Promo out/banter-promo.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.549",
+    "@remotion/google-fonts": "^4.0.549",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.549"
+  }
+}
