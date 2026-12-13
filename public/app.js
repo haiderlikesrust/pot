@@ -276,7 +276,7 @@
   const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 8);
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
-  const navLinks = [...document.querySelectorAll('.links a')];
+  const navLinks = [...document.querySelectorAll('.links a[href^="#"]')];
   const spy = new IntersectionObserver((entries) => {
     for (const en of entries) {
       const link = navLinks.find((a) => a.getAttribute('href') === '#' + en.target.id);
