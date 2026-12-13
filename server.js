@@ -587,6 +587,29 @@ app.get('/api/stats', (_req, res) => {
   if (state !== 'active') return res.status(503).set('Retry-After', '1').json({ ok: false, state });
   res.set('Cache-Control', 'no-store').json(statsMsg());
 });
+// Every completed payout, newest first, so anyone can check them on-chain. Wallets and signatures
+// are public on Solana already; nothing here says who a person is or what they said.
+app.get('/api/payouts', (req, res) => {
+  if (state !== 'active') return res.status(503).set('Retry-After', '1').json({ ok: false, state });
+  const done = db.withdrawals.filter((w) => w.status === 'confirmed' || w.status === 'simulated');
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+  // `before` is a payout number: the page asks for the ones older than the last it has.
+  const before = Math.min(Math.max(parseInt(req.query.before, 10) || done.length + 1, 1), done.length + 1);
+  const items = [];
+  for (let n = before - 1; n >= 1 && items.length < limit; n--) {
+    const w = done[n - 1];
+    items.push({ n, at: w.at, amount: w.amount, to: w.to, signature: w.signature || null });
+  }
+  res.set('Cache-Control', 'no-store').json({
+    demo: DEMO,
+    treasury: treasury ? treasury.publicKey.toBase58() : null,
+    count: done.length,
+    total: done.reduce((sum, w) => sum + w.amount, 0),
+    items,
+    more: items.length ? items[items.length - 1].n > 1 : false,
+  });
+});
+app.get('/payouts', (_req, res) => res.redirect(301, '/payout'));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 // Who may open a chat connection: the origins listed in APP_ORIGIN, plus a page served by this

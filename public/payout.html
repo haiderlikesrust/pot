@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Payouts — Banter</title>
+  <meta name="description" content="Every withdrawal from a Banter pot, with its Solana transaction, so anyone can check it on-chain.">
+  <meta name="theme-color" content="#0b0b0e">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<header class="nav scrolled">
+  <div class="nav-inner">
+    <a class="brand" href="/" aria-label="Banter home">
+      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+        <path d="M9 3h14a7 7 0 0 1 7 7v7a7 7 0 0 1-7 7H14l-7.5 6v-6.45A7 7 0 0 1 2 17v-7a7 7 0 0 1 7-7z" fill="#d6ff3f"/>
+        <rect x="9.5" y="11.6" width="13" height="3.6" rx="1.8" fill="#0b0b0e"/>
+      </svg>
+      <span>banter</span>
+    </a>
+    <nav class="links" aria-label="Pages">
+      <a href="/#how">How it works</a>
+      <a href="/#pool">The pool</a>
+      <a href="/payout" class="active" aria-current="page">Payouts</a>
+      <a class="x-link" href="https://x.com/chatonbanter" target="_blank" rel="noopener" aria-label="Banter on X, @chatonbanter"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg><span>@chatonbanter</span></a>
+    </nav>
+    <div class="nav-right">
+      <span class="pill-demo" id="demo-pill" hidden title="No treasury wallet is configured, so these payouts are simulated.">Demo</span>
+      <a class="btn btn-primary" href="/">Start talking</a>
+    </div>
+  </div>
+</header>
+
+<main class="payouts">
+  <header class="payouts-head">
+    <p class="kicker">Proof of payouts</p>
+    <h1>Every payout, <em class="nw">on-chain.</em></h1>
+    <p class="payouts-lede">Each withdrawal from a Banter pot is a real Solana transfer out of the treasury wallet. Open any one and check it yourself.</p>
+  </header>
+
+  <dl class="board board-3">
+    <div><dt>Paid out</dt><dd><span id="p-total">–</span> <small>SOL</small></dd></div>
+    <div><dt>Payouts</dt><dd id="p-count">–</dd></div>
+    <div><dt>Treasury wallet</dt><dd><a id="p-treasury" class="proof" target="_blank" rel="noopener" hidden></a><span id="p-treasury-none">–</span></dd></div>
+  </dl>
+
+  <p class="payouts-note" id="p-demo-note" hidden>This server is in demo mode, so the payouts below are simulated and have no transaction.</p>
+
+  <div class="ledger" id="ledger" hidden>
+    <table>
+      <thead>
+        <tr><th scope="col" class="c-n">#</th><th scope="col">When</th><th scope="col" class="c-amt">Amount</th><th scope="col" class="c-to">Sent to</th><th scope="col">Transaction</th></tr>
+      </thead>
+      <tbody id="p-rows"></tbody>
+    </table>
+  </div>
+
+  <div class="payouts-empty" id="p-empty" hidden>
+    <h2>No payouts yet</h2>
+    <p>The first withdrawal will show up here, with a link to its transaction.</p>
+    <a class="btn btn-primary" href="/">Start talking</a>
+  </div>
+
+  <div class="payouts-foot">
+    <button class="btn btn-ghost" id="p-more" type="button" hidden>Show older payouts</button>
+    <p id="p-status" role="status">Loading payouts…</p>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>© Banter · Socialize and earn</span>
+  <a class="x-link" href="https://x.com/chatonbanter" target="_blank" rel="noopener" aria-label="Banter on X, @chatonbanter"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg><span>@chatonbanter</span></a>
+  <span>18+ only. Rewards are paid from the pool while it has funds and aren't guaranteed.</span>
+</footer>
+
+<script src="/payout.js"></script>
+</body>
+</html>

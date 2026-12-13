@@ -75,7 +75,7 @@ button, input { font: inherit; color: inherit; }
 .links a.active { color: var(--volt); }
 .links a { white-space: nowrap; }
 .x-link { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-@media (max-width: 1240px) { .links .x-link span { display: none; } }
+@media (max-width: 1340px) { .links .x-link span { display: none; } }
 .foot .x-link { color: var(--text); font-weight: 600; text-decoration: none; }
 .foot .x-link:hover { color: var(--volt); }
 .nav-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
@@ -126,6 +126,8 @@ body.in-chat .nav-cta, body.in-chat .links { display: none; }
 .board dt { font: 700 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .board dd { margin: 8px 0 0; font: 700 clamp(22px, 2.6vw, 30px)/1.1 var(--mono); letter-spacing: -0.02em; white-space: nowrap; }
 .board > div:first-child dd { color: var(--volt); }
+.board dt a { color: inherit; text-decoration: none; }
+.board dt a:hover { color: var(--volt); }
 
 /* ── ticker ── */
 .ticker { overflow: hidden; border-block: 1px solid var(--line); background: var(--panel); }
@@ -304,6 +306,39 @@ body.in-chat { overflow: hidden; }
   box-shadow: 0 18px 48px rgba(0, 0, 0, .5);
 }
 
+/* ── payouts page ── */
+.payouts { max-width: var(--wrap); margin: 0 auto; padding: clamp(40px, 7vw, 80px) 24px 0; }
+.payouts-head h1 { font-size: clamp(32px, 5.6vw, 64px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.02; }
+.payouts-head h1 em { font-style: normal; color: var(--volt); }
+.payouts-lede { max-width: 60ch; margin-top: 18px; font-size: clamp(16px, 1.5vw, 18px); color: var(--muted); }
+.board-3 { grid-template-columns: repeat(3, 1fr); margin-top: 40px; }
+.board-3 dd a { font-size: .8em; }
+.payouts-note { margin-top: 20px; padding: 12px 16px; border: 1px dashed var(--line-strong); border-radius: 12px; font-size: 14px; color: var(--muted); }
+.ledger { margin-top: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); overflow-x: auto; }
+.ledger table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ledger th {
+  padding: 14px 20px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line);
+  font: 700 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+}
+.ledger td { padding: 14px 20px; white-space: nowrap; border-top: 1px solid var(--line); font-size: 15px; }
+.ledger tbody tr:first-child td { border-top: 0; }
+.ledger tbody tr:hover { background: var(--panel-2); }
+.ledger td.c-n { width: 1%; color: var(--muted); font: 500 13px var(--mono); }
+.ledger td.c-when { color: var(--muted); }
+.ledger td.c-amt { font: 700 15px var(--mono); color: var(--volt); }
+.ledger td.c-amt small { font-size: 11px; }
+.proof { font-family: var(--mono); font-size: 14px; color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+.proof:hover { color: var(--volt); text-decoration-color: var(--volt); }
+.proof-tx::after { content: " ↗"; color: var(--volt); }
+.sig-mini { display: none; }
+.tag-sim { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 6px; padding: 4px 8px; }
+.payouts-empty { margin-top: 24px; padding: 56px 24px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 18px; }
+.payouts-empty h2 { font-size: clamp(20px, 2.6vw, 28px); }
+.payouts-empty p { margin: 10px 0 24px; color: var(--muted); }
+.payouts-foot { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 24px; min-height: 24px; font-size: 13px; color: var(--muted); }
+a.btn { text-decoration: none; }
+.paid-link { color: var(--volt); font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; text-underline-offset: 3px; }
+
 /* ── responsive ── */
 @media (max-width: 960px) {
   .links { display: none; }
@@ -317,6 +352,10 @@ body.in-chat { overflow: hidden; }
   .board > div:nth-child(n+3) { border-top: 1px solid var(--line); }
   .rules { grid-template-columns: 1fr; }
   .mock-pot { right: 12px; }
+  .board-3 { grid-template-columns: 1fr 1fr; }
+  .board-3 > div:nth-child(3) { grid-column: 1 / -1; }
+  .ledger .c-n, .ledger .c-to { display: none; }
+  .ledger th, .ledger td { padding: 12px 14px; }
 }
 @media (max-width: 560px) {
   :root { --nav-h: 60px; }
@@ -325,7 +364,13 @@ body.in-chat { overflow: hidden; }
   .brand svg { width: 26px; height: 26px; }
   .nav-cta, .pot-cta { display: none; }
   .pot-chip { padding: 0 12px; height: 40px; }
-  .hero { padding-inline: 16px; }
+  .hero, .payouts { padding-inline: 16px; }
+  .ledger th, .ledger td { padding: 12px 10px; }
+  .ledger th:first-child, .ledger td:first-child, .ledger .c-when { padding-left: 14px; }
+  .ledger td { font-size: 14px; }
+  .ledger td.c-amt { font-size: 14px; }
+  .sig-full { display: none; }
+  .sig-mini { display: inline; font-family: var(--body); font-weight: 600; }
   .board > div { padding: 16px; }
   .btn-lg { height: 52px; padding: 0 22px; font-size: 16px; }
   .cta-row .btn { flex: 1 1 100%; }
