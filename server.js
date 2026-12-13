@@ -38,8 +38,9 @@ const DEMO = !treasury;
 const cfg = {
   port: Number(process.env.PORT) || 3000,
   rpcUrl: process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
-  // The public origin (e.g. https://potluck.lat). When set, only pages on it may open a chat connection.
-  appOrigin: (process.env.APP_ORIGIN || '').trim().replace(/\/+$/, ''),
+  // The public origin (e.g. https://usebanter.lol). When set, only pages on it, or on the domain the request came in on, may open a chat connection.
+  // Several origins can be listed, separated by commas.
+  appOrigins: (process.env.APP_ORIGIN || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
   // Each earning message pays this share of whatever is in the pool right now, so rewards rise
   // automatically as creator fees come in, up to the ceiling below.
   poolShare: Number(process.env.POOL_SHARE_PER_MESSAGE) > 0 ? Math.min(Number(process.env.POOL_SHARE_PER_MESSAGE), 0.01) : 0.00001,
@@ -135,7 +136,7 @@ function keepLock() {
   heartbeat = setInterval(() => {
     const owner = readLock();
     if (!owner || owner.id !== LOCK_ID) {
-      console.error('[potluck] lost the data lock to another server; stopping so the pots are never written twice');
+      console.error('[banter] lost the data lock to another server; stopping so the pots are never written twice');
       hasLock = false;
       process.exit(1);
     }
@@ -403,7 +404,7 @@ async function reconcileWithdrawals() {
       if (!w.signature) { refundWithdrawal(w, 'failed'); continue; }   // stopped before anything was signed
       try {
         const outcome = await chainOutcome(w);
-        if (outcome) { applyOutcome(w, outcome); console.log(`[potluck] withdrawal ${w.signature} resolved: ${outcome}`); }
+        if (outcome) { applyOutcome(w, outcome); console.log(`[banter] withdrawal ${w.signature} resolved: ${outcome}`); }
       } catch (e) { console.warn('Could not check a pending withdrawal:', e.message); }
     }
   } finally { reconciling = false; }
@@ -417,7 +418,7 @@ async function onWithdraw(s, m) {
   try { dest = new web3.PublicKey(String(m.address || '').trim()); }
   catch { return fail('That doesn’t look like a Solana address.'); }
   if (!web3.PublicKey.isOnCurve(dest.toBytes())) return fail('Please use a regular wallet address.');
-  if (state !== 'active') return fail('Potluck is updating. Try again in a few seconds.');
+  if (state !== 'active') return fail('Banter is updating. Try again in a few seconds.');
   if (withdrawing.has(uid)) return fail('A withdrawal is already on its way.');
   if (u.pot < cfg.minWithdraw) return fail(`You need at least ${cfg.minWithdraw / LAMPORTS} SOL in your pot to withdraw.`);
   if (Date.now() - (u.lastWithdrawAt || 0) < WITHDRAW_COOLDOWN_MS) return fail('Give it a moment before withdrawing again.');
@@ -427,7 +428,7 @@ async function onWithdraw(s, m) {
   try {
     if (!DEMO) {
       await refreshTreasury();
-      if (state !== 'active') return fail('Potluck is updating. Try again in a few seconds.');
+      if (state !== 'active') return fail('Banter is updating. Try again in a few seconds.');
     }
     const amount = u.pot;
     if (amount < cfg.minWithdraw) return fail('Your pot changed. Try again.');
@@ -582,10 +583,19 @@ app.get('/api/stats', (_req, res) => {
 });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
+// Who may open a chat connection: the origins listed in APP_ORIGIN, plus a page served by this
+// same server under whatever domain the request came in on (so a second domain pointed at the
+// app works without a config change). Pages on any other site are turned away.
+function originAllowed(origin, req) {
+  if (cfg.appOrigins.includes(origin)) return true;
+  const host = (cfg.trustProxy && req.headers['x-forwarded-host']) || req.headers.host;
+  try { return !!host && new URL(origin).host === String(host).split(',')[0].trim(); } catch { return false; }
+}
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({
   server, path: '/ws', maxPayload: 8 * 1024,
-  verifyClient: cfg.appOrigin ? ({ origin }) => origin === cfg.appOrigin : undefined,
+  verifyClient: cfg.appOrigins.length ? ({ origin, req }) => originAllowed(origin, req) : undefined,
 });
 
 wss.on('connection', (ws, req) => {
@@ -635,8 +645,8 @@ function activate() {
   keepLock();
   state = 'active';
   console.log(DEMO
-    ? '[potluck] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
-    : `[potluck] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
+    ? '[banter] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
+    : `[banter] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
 
   if (!DEMO) {
     refreshTreasury().then(reconcileWithdrawals);
@@ -652,17 +662,17 @@ function activate() {
 
 function start() {
   server.listen(cfg.port, () => {
-    console.log(`[potluck] listening on http://localhost:${cfg.port}`);
-    if (!geoip) console.log('[potluck] geoip-lite not installed: countries come from proxy headers only.');
+    console.log(`[banter] listening on http://localhost:${cfg.port}`);
+    if (!geoip) console.log('[banter] geoip-lite not installed: countries come from proxy headers only.');
   });
   state = 'standby';
   let announced = false;
   const attempt = () => {
     if (state !== 'standby') return;
     let got = false;
-    try { got = tryLock(); } catch (e) { console.error('[potluck] data lock error:', e.message); }
+    try { got = tryLock(); } catch (e) { console.error('[banter] data lock error:', e.message); }
     if (got) return activate();
-    if (!announced) { announced = true; console.log('[potluck] standby: waiting for the running server to hand over the data'); }
+    if (!announced) { announced = true; console.log('[banter] standby: waiting for the running server to hand over the data'); }
     setTimeout(attempt, 250);
   };
   attempt();
@@ -674,16 +684,16 @@ async function shutdown() {
   stopping = true;
   const wasActive = state === 'active';
   state = 'stopping';
-  console.log('[potluck] stopping');
+  console.log('[banter] stopping');
   server.close();
   // 1012 = "service restart": browsers reconnect straight away and land on the new server.
   for (const s of sessions) s.ws.close(1012, 'restarting');
   if (wasActive) {
     const deadline = Date.now() + STOP_GRACE_MS;
     while (inFlight.size && Date.now() < deadline) await sleep(100);
-    try { saveNow(); } catch (e) { console.error('[potluck] final save failed:', e.message); }
+    try { saveNow(); } catch (e) { console.error('[banter] final save failed:', e.message); }
     releaseLock();
-    console.log('[potluck] data handed over');
+    console.log('[banter] data handed over');
   }
   process.exit(0);
 }

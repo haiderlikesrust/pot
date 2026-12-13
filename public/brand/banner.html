@@ -3,49 +3,47 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Potluck banner</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Banter banner</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 1500px; height: 500px; overflow: hidden; }
   body {
-    position: relative; background: #fff; color: #0a0a0a;
-    font-family: "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    position: relative; background: #0b0b0e; color: #f4f2ec;
+    font-family: "Manrope", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
   }
-  .glow { position: absolute; right: -140px; top: -120px; width: 820px; height: 820px; border-radius: 50%;
-    background: radial-gradient(closest-side, #e2f8ec 0%, rgba(226, 248, 236, .55) 45%, rgba(255, 255, 255, 0) 100%); }
-  .left { position: absolute; left: 96px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
-  .eyebrow { align-self: flex-start; font-size: 17px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
-    color: #067647; background: #e9f9f0; padding: 9px 18px; border-radius: 999px; }
-  .word { display: flex; align-items: center; gap: 22px; margin: 26px 0 20px -6px;
-    font: 700 132px/0.95 "Bricolage Grotesque", sans-serif; letter-spacing: -0.05em; }
-  .word svg { width: 124px; height: 124px; flex: none; margin-top: 6px; }
-  .line { font: 500 38px/1.15 "Bricolage Grotesque", sans-serif; letter-spacing: -0.02em; color: #2c2c31; }
-  .hl { background: linear-gradient(transparent 60%, #bff0d6 60%, #bff0d6 94%, transparent 94%); padding: 0 .08em; color: #0a0a0a; font-weight: 700; }
+  .glow { position: absolute; right: -200px; top: -260px; width: 1000px; height: 1000px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(214, 255, 63, .16), rgba(214, 255, 63, 0) 100%); }
+  .left { position: absolute; left: 92px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  .eyebrow { align-self: flex-start; font: 700 16px "JetBrains Mono", monospace; letter-spacing: .16em; text-transform: uppercase;
+    color: #d6ff3f; border: 1.5px solid #3a3a45; padding: 9px 18px; border-radius: 999px; }
+  .word { display: flex; align-items: center; gap: 24px; margin: 30px 0 26px;
+    font: 800 112px/1 "Unbounded", sans-serif; letter-spacing: -0.05em; }
+  .word svg { width: 116px; height: 116px; flex: none; }
+  .line { font: 700 34px/1.15 "Unbounded", sans-serif; letter-spacing: -0.03em; }
+  .line em { font-style: normal; color: #d6ff3f; }
 
-  .art { position: absolute; right: 92px; top: 46px; width: 500px; }
-  .card { background: #fff; border: 1px solid #ebebee; border-radius: 30px; overflow: hidden; transform: rotate(2deg);
-    box-shadow: 0 2px 4px rgba(10, 10, 10, .04), 0 24px 64px rgba(10, 10, 10, .1); }
-  .top { display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-bottom: 1px solid #ebebee; }
-  .flag { width: 36px; height: 27px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(10, 10, 10, .1); flex: none; }
-  .top strong { display: block; font-size: 18px; font-weight: 600; }
-  .top span { font-size: 15px; color: #6b6b73; }
-  .next { margin-left: auto; background: #0a0a0a; color: #fff !important; font-weight: 600; font-size: 15px !important; padding: 9px 18px; border-radius: 999px; }
-  .body { padding: 20px 22px 24px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { display: flex; flex-direction: column; max-width: 82%; }
+  .art { position: absolute; right: 96px; top: 58px; width: 470px; }
+  .card { background: #141418; border: 1.5px solid #2a2a33; border-radius: 26px; overflow: hidden; transform: rotate(2deg);
+    box-shadow: 0 40px 100px rgba(0, 0, 0, .6); }
+  .top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1.5px solid #2a2a33; }
+  .flag { width: 36px; height: 27px; border-radius: 5px; flex: none; }
+  .top strong { display: block; font-size: 17px; font-weight: 700; }
+  .top span { font-size: 14px; color: #9b99a7; }
+  .next { margin-left: auto; background: #d6ff3f; color: #0b0b0e !important; font-weight: 700; font-size: 15px !important; padding: 8px 16px; border-radius: 10px; }
+  .body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 9px; }
+  .msg { display: flex; flex-direction: column; max-width: 84%; }
   .me { align-self: flex-end; align-items: flex-end; }
   .them { align-self: flex-start; }
-  .bubble { padding: 12px 18px; border-radius: 22px; font-size: 18px; line-height: 1.35; }
-  .me .bubble { background: #0a0a0a; color: #fff; border-bottom-right-radius: 7px; }
-  .them .bubble { background: #f5f5f6; border-bottom-left-radius: 7px; }
-  .tag { font-size: 14px; font-weight: 600; color: #067647; margin-top: 5px; padding: 0 5px; }
-  .pot { position: absolute; left: -70px; bottom: -34px; background: #fff; border: 1px solid #ebebee; border-radius: 22px;
-    padding: 14px 24px 14px 16px; transform: rotate(-4deg); display: flex; align-items: center; gap: 14px;
-    box-shadow: 0 2px 4px rgba(10, 10, 10, .04), 0 18px 48px rgba(10, 10, 10, .12); }
-  .pot i { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: #e9f9f0; color: #067647; }
-  .pot span { display: block; font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: #6b6b73; }
-  .pot b { font: 700 30px/1.15 "Bricolage Grotesque", sans-serif; }
-  .pot small { font: 600 14px "Inter", sans-serif; color: #6b6b73; letter-spacing: .04em; }
+  .bubble { padding: 11px 16px; border-radius: 18px; font-size: 17px; line-height: 1.35; }
+  .me .bubble { background: #d6ff3f; color: #0b0b0e; font-weight: 600; border-bottom-right-radius: 5px; }
+  .them .bubble { background: #1d1d23; border-bottom-left-radius: 5px; }
+  .tag { font: 700 13px "JetBrains Mono", monospace; color: #d6ff3f; margin-top: 5px; padding: 0 3px; }
+  .pot { position: absolute; left: -84px; bottom: -30px; background: #d6ff3f; color: #0b0b0e; border-radius: 20px;
+    padding: 14px 24px; transform: rotate(-5deg); box-shadow: 0 20px 60px rgba(214, 255, 63, .25); }
+  .pot span { display: block; font: 700 12px "JetBrains Mono", monospace; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+  .pot b { font: 700 30px/1.2 "JetBrains Mono", monospace; }
+  .pot small { font-size: 15px; opacity: .7; }
 </style>
 </head>
 <body>
@@ -54,38 +52,30 @@
   <div class="left">
     <div class="eyebrow">Socialize and earn</div>
     <div class="word">
-      <svg viewBox="0 0 32 32" fill="none">
-        <circle cx="16" cy="6.5" r="3.1" fill="#12b76a"/>
-        <path d="M5 13.5h22" stroke="#0a0a0a" stroke-width="2.8" stroke-linecap="round"/>
-        <path d="M7.5 13.5v6.5a8.5 8.5 0 0 0 17 0v-6.5" stroke="#0a0a0a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <svg viewBox="0 0 32 32">
+        <path d="M9 3h14a7 7 0 0 1 7 7v7a7 7 0 0 1-7 7H14l-7.5 6v-6.45A7 7 0 0 1 2 17v-7a7 7 0 0 1 7-7z" fill="#d6ff3f"/>
+        <rect x="9.5" y="11.6" width="13" height="3.6" rx="1.8" fill="#0b0b0e"/>
       </svg>
-      potluck
+      banter
     </div>
-    <div class="line">Talk to strangers. <span class="hl">Fill your pot.</span></div>
+    <div class="line">Small talk. <em>Real SOL.</em></div>
   </div>
 
   <div class="art">
     <div class="card">
       <div class="top">
-        <svg class="flag" viewBox="0 0 36 27"><rect width="36" height="27" fill="#fff"/><circle cx="18" cy="13.5" r="7.6" fill="#bc002d"/></svg>
-        <div><strong>Stranger from Japan</strong><span>Their pot · 0.01820 SOL</span></div>
+        <svg class="flag" viewBox="0 0 36 27"><rect width="36" height="27" fill="#009c3b"/><path d="M18 3.4 32.4 13.5 18 23.6 3.6 13.5z" fill="#ffdf00"/><circle cx="18" cy="13.5" r="5.4" fill="#002776"/></svg>
+        <div><strong>Stranger from Brazil</strong><span>Their pot · 0.01820 SOL</span></div>
         <span class="next">Next</span>
       </div>
       <div class="body">
-        <div class="msg them"><div class="bubble">it's 3am here and I can't sleep</div></div>
-        <div class="msg me"><div class="bubble">what's keeping you up?</div><span class="tag">+0.00025 SOL</span></div>
-        <div class="msg them"><div class="bubble">honestly? thinking about ramen</div></div>
-        <div class="msg me"><div class="bubble">ok now I'm hungry too</div><span class="tag">+0.00025 SOL</span></div>
+        <div class="msg them"><div class="bubble">pineapple on pizza, yes or no?</div></div>
+        <div class="msg me"><div class="bubble">yes, no questions</div><span class="tag">+0.00025 SOL</span></div>
+        <div class="msg them"><div class="bubble">bold. what else are you wrong about?</div></div>
+        <div class="msg me"><div class="bubble">I think cereal is a soup</div><span class="tag">+0.00025 SOL</span></div>
       </div>
     </div>
-    <div class="pot">
-      <i><svg viewBox="0 0 32 32" width="28" height="28" fill="none">
-        <circle cx="16" cy="6.5" r="3" fill="currentColor"/>
-        <path d="M5 13.5h22" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-        <path d="M7.5 13.5v6.5a8.5 8.5 0 0 0 17 0v-6.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg></i>
-      <div><span>Your pot</span><b>0.00436 <small>SOL</small></b></div>
-    </div>
+    <div class="pot"><span>Your pot</span><b>0.00436 <small>SOL</small></b></div>
   </div>
 </body>
 </html>

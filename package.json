@@ -1,7 +1,7 @@
 {
-  "name": "potluck",
+  "name": "banter",
   "version": "1.0.0",
-  "description": "Potluck — socialize and earn. Talk to strangers, fill your pot with SOL.",
+  "description": "Banter — socialize and earn. Talk to strangers, fill your pot with SOL.",
   "private": true,
   "main": "server.js",
   "scripts": {

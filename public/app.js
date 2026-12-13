@@ -8,9 +8,11 @@
     const v = lamports / LAMPORTS;
     return v >= 100 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(4);
   };
+  // Keys used to live under "potluck." (the old name). Reads fall back to them so
+  // nobody loses the token that owns their pot.
   const store = {
-    get: (k) => { try { return localStorage.getItem('potluck.' + k); } catch { return null; } },
-    set: (k, v) => { try { localStorage.setItem('potluck.' + k, v); } catch {} },
+    get: (k) => { try { return localStorage.getItem('banter.' + k) ?? localStorage.getItem('potluck.' + k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem('banter.' + k, v); } catch {} },
   };
 
   const state = {
@@ -45,7 +47,7 @@
       // 1012 = the server restarted for an update; the pot is saved and we reconnect right away.
       const updated = e.code === 1012;
       if (updated) state.retry = 0;
-      if (state.phase === 'chatting') endRoom(updated ? 'Potluck just updated, so this chat ended. Your pot is safe.' : 'You got disconnected.');
+      if (state.phase === 'chatting') endRoom(updated ? 'Banter just updated, so this chat ended. Your pot is safe.' : 'You got disconnected.');
       else if (state.phase === 'searching') { state.wantFind = true; }
       setTimeout(connect, Math.min(8000, 600 * 2 ** state.retry++));
     };
@@ -98,7 +100,7 @@
       case 'replaced':
         state.replaced = true;
         if (state.phase !== 'home') goHome();
-        toast('Potluck is open in another tab. Refresh to use it here.', 0);
+        toast('Banter is open in another tab. Refresh to use it here.', 0);
         break;
     }
   }
@@ -252,7 +254,7 @@
   // ───────────── actions ─────────────
 
   function find() {
-    if (state.replaced) return toast('Potluck is open in another tab. Refresh to use it here.');
+    if (state.replaced) return toast('Banter is open in another tab. Refresh to use it here.');
     setPhase('searching');
     if (state.ready) send({ type: 'find' }); else state.wantFind = true;
   }
