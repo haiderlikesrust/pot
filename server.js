@@ -35,6 +35,11 @@ function loadTreasury() {
 const treasury = loadTreasury();
 const DEMO = !treasury;
 
+function positive(value, fallback) {
+  const n = Number(value);
+  return n > 0 ? n : fallback;
+}
+
 const cfg = {
   port: Number(process.env.PORT) || 3000,
   rpcUrl: process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
@@ -43,10 +48,11 @@ const cfg = {
   appOrigins: (process.env.APP_ORIGIN || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
   // Each earning message pays this share of whatever is in the pool right now, so rewards rise
   // automatically as creator fees come in, up to the ceiling below.
-  poolShare: Number(process.env.POOL_SHARE_PER_MESSAGE) > 0 ? Math.min(Number(process.env.POOL_SHARE_PER_MESSAGE), 0.01) : 0.00001,
-  maxReward: sol(process.env.MAX_REWARD_PER_MESSAGE_SOL, 0.001),
+  // The share is POOL_SHARE_PER_MESSAGE times REWARD_BOOST, and never more than 1% of the pool.
+  poolShare: Math.min(positive(process.env.POOL_SHARE_PER_MESSAGE, 0.00001) * positive(process.env.REWARD_BOOST, 100), 0.01),
+  maxReward: sol(process.env.MAX_REWARD_PER_MESSAGE_SOL, 0.005),
   minWithdraw: sol(process.env.MIN_WITHDRAW_SOL, 0.001),
-  dailyCap: sol(process.env.DAILY_CAP_SOL, 0.1),
+  dailyCap: sol(process.env.DAILY_CAP_SOL, 0.5),
   demoPool: sol(process.env.DEMO_POOL_SOL, 25),
   trustProxy: process.env.TRUST_PROXY === '1',
   // Two people on the same network can't earn from each other once real SOL is on the line.
