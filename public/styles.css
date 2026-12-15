@@ -147,7 +147,7 @@ button, input { font: inherit; color: inherit; }
   transition: border-color .15s, transform .15s;
 }
 .pot-chip:hover { border-color: var(--yolk); }
-.pot-coin { width: 22px; height: 22px; background: url(/brand/yoink-coin.png?v=flat) center / contain no-repeat; }
+.pot-coin { width: 22px; height: 22px; background: url(/brand/yoink-coin.png?v=3d) center / contain no-repeat; }
 .pot-amt { font: 500 14px var(--mono); white-space: nowrap; }
 .pot-chip.bump { animation: bump .6s ease; }
 @keyframes bump { 30% { transform: scale(1.08); border-color: var(--yolk); } }
