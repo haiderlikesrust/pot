@@ -1,6 +1,6 @@
 # Deploy potluck.lat on Dokploy (zero-downtime updates)
 
-> The product is now called **Banter** and its main domain is `usebanter.lol`. The older domain (`potluck.lat`), the Dokploy application (`potluck`) and the volume (`potluck-data`) keep their original names, so nothing on the server has to be recreated. Both domains are added under **Domains**; a chat connection is accepted from any origin listed in `APP_ORIGIN` (comma-separated) and from the domain the page itself was served on.
+> The product is now called **loudr** and its main domain is `loudr.online` (it was Banter on `usebanter.lol` before that). The older domain (`potluck.lat`), the Dokploy application (`potluck`) and the volume (`potluck-data`) keep their original names, so nothing on the server has to be recreated. Both domains are added under **Domains**; a chat connection is accepted from any origin listed in `APP_ORIGIN` (comma-separated) and from the domain the page itself was served on.
 
 The app is one Docker image (the [`Dockerfile`](../Dockerfile) at the repo root): a Node server that serves the site, runs the chat over WebSocket and sends the payouts. Dokploy runs it with one volume:
 
@@ -22,7 +22,7 @@ A Dokploy **Application** runs as a Swarm service instead. Swarm can start the n
 1. **Build.** Dokploy builds the new image on the server while the old version keeps serving. If the build fails, nothing changes.
 2. **Standby.** The new container starts. Only one server may own the pots (a lock file on the volume), so it waits as a **standby**. It already serves the page and accepts chat connections, and its health check counts as healthy.
 3. **Hand-over.** Swarm stops the old container. The old server waits for a withdrawal in flight (8 seconds at most), saves, releases the lock and closes its connections. The standby takes the lock within a quarter of a second, loads the pots and answers everyone who was waiting.
-4. **Open pages keep working.** Browsers reconnect by themselves in under a second. Pots carry over, and anyone who was searching rejoins the queue automatically. A chat that was in progress ends with a note that Banter just updated, because the two people were connected through the old server; they tap **Find someone new**.
+4. **Open pages keep working.** Browsers reconnect by themselves in under a second. Pots carry over, and anyone who was searching rejoins the queue automatically. A chat that was in progress ends with a note that loudr just updated, because the two people were connected through the old server; they tap **Find someone new**.
 5. **Rollback.** If the new version doesn't become healthy within a minute, Swarm puts the previous one back.
 
 Money is safe across the hand-over regardless. SOL leaves a pot before the transfer is sent and the transfer's signature is saved first, so the new server looks up anything still open on-chain and either completes or refunds it.
@@ -70,7 +70,7 @@ Leave this running while you click **Deploy**. It should print only `200`:
 while true; do curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://potluck.lat/api/health; sleep 0.5; done
 ```
 
-The new container's log shows `[banter] standby: waiting for the running server to hand over the data`, then `[banter] active`. The old one's shows `[banter] data handed over`.
+The new container's log shows `[loudr] standby: waiting for the running server to hand over the data`, then `[loudr] active`. The old one's shows `[loudr] data handed over`.
 
 ## Go live
 
@@ -84,7 +84,7 @@ To stop paying out at any time, move the SOL out of the hot wallet: earning paus
 ## Rules that keep updates seamless
 
 - **Keep one replica.** A second one can't help: it would only wait in standby.
-- **Never point two apps at `potluck-data`.** The lock file assumes every server on that volume is Banter.
+- **Never point two apps at `potluck-data`.** The lock file assumes every server on that volume is loudr.
 - **Changing settings needs a redeploy.** Settings are read when the server starts, and the redeploy goes through the same hand-over.
 - **Data changes must be additive.** Add fields; don't rename or remove ones the previous version reads. After a rollback, the previous version runs against the newer file.
 

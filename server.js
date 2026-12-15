@@ -43,7 +43,7 @@ function positive(value, fallback) {
 const cfg = {
   port: Number(process.env.PORT) || 3000,
   rpcUrl: process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
-  // The public origin (e.g. https://usebanter.lol). When set, only pages on it, or on the domain the request came in on, may open a chat connection.
+  // The public origin (e.g. https://loudr.online). When set, only pages on it, or on the domain the request came in on, may open a chat connection.
   // Several origins can be listed, separated by commas.
   appOrigins: (process.env.APP_ORIGIN || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
   // Each earning message pays this share of whatever is in the pool right now, so rewards rise
@@ -58,7 +58,32 @@ const cfg = {
   // Two people on the same network can't earn from each other once real SOL is on the line.
   allowSameIp: process.env.ALLOW_SAME_IP ? process.env.ALLOW_SAME_IP === '1' : DEMO,
   pumpUrl: /^https:\/\/pump\.fun\//.test(process.env.PUMP_FUN_URL || '') ? process.env.PUMP_FUN_URL : '',
+
+  // Buyback and burn. Of everything an earning message takes from the pool, BUYBACK_SHARE (default
+  // 20%) goes into a buyback fund and the rest (80%) to the person who earned it. The fund is
+  // swapped into the token and burned in batches of at least BUYBACK_MIN_SOL, because one swap per
+  // message would cost more in network fees than it buys. On a live server nothing is bought until
+  // BUYBACK_ENABLED=1 and the token's mint is known (BUYBACK_MINT, or read from PUMP_FUN_URL).
+  buybackShare: Math.min(Math.max(Number(process.env.BUYBACK_SHARE ?? 0.2) || 0, 0), 0.5),
+  buybackEnabled: process.env.BUYBACK_ENABLED === '1',
+  buybackMint: validMint(process.env.BUYBACK_MINT) || validMint(mintFromPumpUrl(process.env.PUMP_FUN_URL)),
+  buybackMin: sol(process.env.BUYBACK_MIN_SOL, 0.02),
+  buybackSlippageBps: Math.min(Math.max(parseInt(process.env.BUYBACK_SLIPPAGE_BPS, 10) || 300, 10), 2000),
+  jupiterUrl: (process.env.JUPITER_API_URL || 'https://lite-api.jup.ag/swap/v1').replace(/\/+$/, ''),
+  jupiterKey: process.env.JUPITER_API_KEY || '',
 };
+
+function mintFromPumpUrl(url) {
+  const m = /pump\.fun\/(?:coin\/)?([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(url || '');
+  return m ? m[1] : '';
+}
+function validMint(s) {
+  try { return s ? new web3.PublicKey(String(s).trim()).toBase58() : ''; } catch { return ''; }
+}
+
+// Demo servers simulate the buyback so the page shows how it works.
+const BUYBACK = cfg.buybackShare > 0 && (DEMO || (cfg.buybackEnabled && !!cfg.buybackMint));
+if (!DEMO && cfg.buybackEnabled && !cfg.buybackMint) console.warn('BUYBACK_ENABLED=1 but no token mint is set (BUYBACK_MINT or PUMP_FUN_URL): buyback stays off.');
 
 const REWARD_UNIT = 10_000;        // rewards move in steps of 0.00001 SOL
 const FEE_RESERVE = 1_000_000;     // lamports kept back in the treasury for network fees
@@ -68,6 +93,43 @@ const MAX_PENDING = 2;             // messages that can wait on a reply before e
 const WITHDRAW_COOLDOWN_MS = 30_000;
 const MAX_SOCKETS_PER_IP = 8;
 const STOP_GRACE_MS = 8000;        // how long a stopping server waits for a withdrawal in flight
+const TOPIC_WAIT_MS = 6000;        // how long two people with no topic in common hold out for a better match
+const MAX_TOPICS = 3;
+
+// What people can say they're into. Matching prefers someone who shares one.
+const TOPICS = ['crypto', 'music', 'gaming', 'movies', 'sports', 'tech', 'art', 'food', 'travel', 'memes', 'books', 'fitness'];
+const REACTIONS = ['❤️', '😂', '🔥', '👀', '🙏'];
+
+// One of these is handed to both people when they're matched, so nobody stares at an empty chat.
+const ICEBREAKERS = [
+  'What’s the best thing you ate this week?',
+  'What are you supposed to be doing right now?',
+  'What’s a hill you’d die on?',
+  'What’s the last song you had on repeat?',
+  'If you could live anywhere for a year, where?',
+  'What’s your most useless talent?',
+  'What’s the worst trade you ever made?',
+  'What’s something you’re weirdly good at?',
+  'Coffee, tea, or chaos?',
+  'What did you want to be when you were ten?',
+  'What’s the best show nobody you know has seen?',
+  'What’s the time where you are, and what’s it like outside?',
+  'What’s a small thing that made your day better recently?',
+  'Pineapple on pizza: defend your answer.',
+  'What would you do with a completely free day tomorrow?',
+  'What’s the most overrated thing everyone loves?',
+  'What’s a skill you wish you could learn overnight?',
+  'What’s the strangest food you’ve ever tried?',
+  'Cats or dogs, and why are you wrong?',
+  'What’s one app you couldn’t live without?',
+  'What’s the best advice you’ve ever been given?',
+  'Early bird or night owl?',
+  'What’s the last thing that made you laugh out loud?',
+  'What’s your go-to karaoke song?',
+];
+
+// Names show up on the public leaderboard, so a few obvious slurs are turned away.
+const BLOCKED_NAME = /(nigg|fagg|retard|hitler|nazi|kike|chink|spic|tranny|rape|cunt|whore)/;
 
 const connection = DEMO ? null : new web3.Connection(cfg.rpcUrl, 'confirmed');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,7 +141,8 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, DEMO ? 'demo.json' : 'live.json');
 const LOCK_FILE = path.join(DATA_DIR, DEMO ? 'demo.lock' : 'live.lock');
 
-const emptyDb = () => ({ users: {}, stats: { paidOut: 0, earned: 0, messages: 0 }, demoSpent: 0, withdrawals: [], reports: [] });
+const emptyBuyback = () => ({ pending: 0, spent: 0, burned: 0, decimals: null, runs: [] });
+const emptyDb = () => ({ users: {}, stats: { paidOut: 0, earned: 0, messages: 0 }, demoSpent: 0, withdrawals: [], reports: [], buyback: emptyBuyback() });
 let db = emptyDb();
 let totalPots = 0;
 
@@ -90,6 +153,7 @@ let hasLock = false;
 function loadDb() {
   try {
     db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) };
+    db.buyback = { ...emptyBuyback(), ...db.buyback };
   } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Could not read ${DB_FILE}: ${e.message}`);
     db = emptyDb();
@@ -142,7 +206,7 @@ function keepLock() {
   heartbeat = setInterval(() => {
     const owner = readLock();
     if (!owner || owner.id !== LOCK_ID) {
-      console.error('[banter] lost the data lock to another server; stopping so the pots are never written twice');
+      console.error('[loudr] lost the data lock to another server; stopping so the pots are never written twice');
       hasLock = false;
       process.exit(1);
     }
@@ -167,15 +231,21 @@ async function refreshTreasury() {
   catch (e) { console.warn('Treasury balance check failed:', e.message); }
 }
 
-// SOL that is in the pool and not yet promised to anyone's pot.
+let buybackInFlight = 0;            // lamports of a buyback swap that is being sent right now
+
+// SOL that is in the pool and not yet promised to anyone's pot or to the buyback fund.
 function poolAvailable() {
   if (DEMO) return Math.max(0, cfg.demoPool - db.demoSpent);
-  return Math.max(0, treasuryBalance - totalPots - FEE_RESERVE);
+  return Math.max(0, treasuryBalance - totalPots - FEE_RESERVE - db.buyback.pending - buybackInFlight);
 }
+
+// The buyback's cut of a message whose earner gets `amount`: 20/80 of it with the default split.
+const buybackCut = (amount) => (BUYBACK ? Math.round(amount * cfg.buybackShare / (1 - cfg.buybackShare)) : 0);
 
 // What one earning message pays right now: the biggest amount the pool can sustain.
 function currentReward() {
-  const pool = poolAvailable();
+  // The earner's part of the pool: the rest is kept for the buyback that comes with every message.
+  const pool = poolAvailable() * (BUYBACK ? 1 - cfg.buybackShare : 1);
   if (pool < REWARD_UNIT) return 0;
   const share = Math.max(REWARD_UNIT, pool * cfg.poolShare);
   const amount = Math.round(Math.min(share, cfg.maxReward) / REWARD_UNIT) * REWARD_UNIT;
@@ -215,6 +285,34 @@ function rollDay(u) {
   if (u.day !== d) { u.day = d; u.dayEarned = 0; }
 }
 
+const yesterday = () => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+
+// Days in a row with at least one earning message. A streak survives until a full day is missed.
+function streakOf(u) {
+  return u.streakDay === today() || u.streakDay === yesterday() ? (u.streak || 0) : 0;
+}
+function bumpStreak(u) {
+  const d = today();
+  if (u.streakDay === d) return;
+  u.streak = u.streakDay === yesterday() ? (u.streak || 0) + 1 : 1;
+  u.streakDay = d;
+}
+
+function cleanName(raw) {
+  if (typeof raw !== 'string') return null;
+  const name = raw.normalize('NFKC').replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).trim();
+  if (name.length < 2) return null;
+  if (BLOCKED_NAME.test(name.toLowerCase().replace(/[\s_-]/g, ''))) return null;
+  return name;
+}
+
+function cleanTopics(raw) {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((t) => TOPICS.includes(t)))].slice(0, MAX_TOPICS);
+}
+
+const shared = (a, b) => a.topics.filter((t) => b.topics.includes(t));
+
 // ───────────────────────────── sessions & matching ─────────────────────────────
 
 const sessions = new Set();
@@ -236,33 +334,47 @@ function enqueue(s) {
   matchmake();
 }
 
-function compatible(a, b) {
+function compatible(a, b, now) {
   if (a.uid === b.uid) return false;
   const justMet = a.lastPartnerUid === b.uid || b.lastPartnerUid === a.uid;
-  if (!justMet) return true;
   // Don't hand someone straight back to the person they skipped, unless nobody else turns up.
-  const now = Date.now();
-  return now - a.waitingSince > 4000 && now - b.waitingSince > 4000;
+  if (justMet && !(now - a.waitingSince > 4000 && now - b.waitingSince > 4000)) return false;
+  // Two people who both picked topics but share none hold out a few seconds for a better match.
+  if (a.topics.length && b.topics.length && !shared(a, b).length) {
+    return now - a.waitingSince > TOPIC_WAIT_MS || now - b.waitingSince > TOPIC_WAIT_MS;
+  }
+  return true;
 }
 
 function matchmake() {
+  const now = Date.now();
   for (let i = 0; i < waiting.length; i++) {
+    const a = waiting[i];
+    let best = -1;
     for (let j = i + 1; j < waiting.length; j++) {
-      const a = waiting[i], b = waiting[j];
-      if (!compatible(a, b)) continue;
-      waiting.splice(j, 1); waiting.splice(i, 1);
-      pair(a, b);
-      i--; break;
+      const b = waiting[j];
+      if (!compatible(a, b, now)) continue;
+      if (best < 0) best = j;
+      if (a.topics.length && shared(a, b).length) { best = j; break; }   // a shared topic beats the first come
     }
+    if (best < 0) continue;
+    const b = waiting[best];
+    waiting.splice(best, 1); waiting.splice(i, 1);
+    pair(a, b);
+    i--;
   }
 }
 
 function pair(a, b) {
+  const common = shared(a, b);
+  const prompt = ICEBREAKERS[crypto.randomInt(ICEBREAKERS.length)];
   for (const [me, them] of [[a, b], [b, a]]) {
     me.partner = them;
     me.pending = []; me.recent = []; me.lastQualAt = 0;
-    send(me, { type: 'matched', partner: { cc: them.cc, pot: them.user.pot } });
+    me.user.chats = (me.user.chats || 0) + 1;
+    send(me, { type: 'matched', partner: { cc: them.cc, pot: them.user.pot, name: them.name }, shared: common, prompt });
   }
+  save();
 }
 
 function endChat(s, reason) {
@@ -315,14 +427,18 @@ function settle(s) {
     u.pot += amount; u.earned += amount; u.dayEarned += amount;
     totalPots += amount;
     db.stats.earned += amount;
-    if (DEMO) db.demoSpent += amount;
+    const cut = buybackCut(amount);
+    db.buyback.pending += cut;
+    if (DEMO) db.demoSpent += amount + cut;
     total += amount;
     paid.push({ id, amount });
   }
   s.pending = [];
   if (paid.length) {
+    u.msgs = (u.msgs || 0) + paid.length;
+    bumpStreak(u);
     save();
-    send(s, { type: 'earn', items: paid, amount: total, pot: u.pot });
+    send(s, { type: 'earn', items: paid, amount: total, pot: u.pot, dayEarned: u.dayEarned, streak: streakOf(u), msgs: u.msgs });
     if (s.partner) send(s.partner, { type: 'partner_pot', pot: u.pot });
   }
   if (blocked) send(s, { type: 'noearn', reason: blocked });
@@ -341,7 +457,7 @@ function onMsg(s, m) {
   if (s.flood.length >= 6) return send(s, { type: 'dropped', id });
   s.flood.push(now);
 
-  send(p, { type: 'msg', text });
+  send(p, { type: 'msg', text, id });
   db.stats.messages++;
 
   const norm = normalize(text);
@@ -410,7 +526,7 @@ async function reconcileWithdrawals() {
       if (!w.signature) { refundWithdrawal(w, 'failed'); continue; }   // stopped before anything was signed
       try {
         const outcome = await chainOutcome(w);
-        if (outcome) { applyOutcome(w, outcome); console.log(`[banter] withdrawal ${w.signature} resolved: ${outcome}`); }
+        if (outcome) { applyOutcome(w, outcome); console.log(`[loudr] withdrawal ${w.signature} resolved: ${outcome}`); }
       } catch (e) { console.warn('Could not check a pending withdrawal:', e.message); }
     }
   } finally { reconciling = false; }
@@ -424,7 +540,7 @@ async function onWithdraw(s, m) {
   try { dest = new web3.PublicKey(String(m.address || '').trim()); }
   catch { return fail('That doesn’t look like a Solana address.'); }
   if (!web3.PublicKey.isOnCurve(dest.toBytes())) return fail('Please use a regular wallet address.');
-  if (state !== 'active') return fail('Banter is updating. Try again in a few seconds.');
+  if (state !== 'active') return fail('loudr is updating. Try again in a few seconds.');
   if (withdrawing.has(uid)) return fail('A withdrawal is already on its way.');
   if (u.pot < cfg.minWithdraw) return fail(`You need at least ${cfg.minWithdraw / LAMPORTS} SOL in your pot to withdraw.`);
   if (Date.now() - (u.lastWithdrawAt || 0) < WITHDRAW_COOLDOWN_MS) return fail('Give it a moment before withdrawing again.');
@@ -434,7 +550,7 @@ async function onWithdraw(s, m) {
   try {
     if (!DEMO) {
       await refreshTreasury();
-      if (state !== 'active') return fail('Banter is updating. Try again in a few seconds.');
+      if (state !== 'active') return fail('loudr is updating. Try again in a few seconds.');
     }
     const amount = u.pot;
     if (amount < cfg.minWithdraw) return fail('Your pot changed. Try again.');
@@ -496,7 +612,193 @@ async function onWithdraw(s, m) {
   }
 }
 
+// ───────────────────────────── buyback & burn ─────────────────────────────
+//
+// The buyback fund (db.buyback.pending) grows with every earning message. Once it holds
+// BUYBACK_MIN_SOL, it is swapped for the token through Jupiter (which routes through pump.fun's
+// bonding curve or PumpSwap), and exactly the tokens that swap bought are burned. Like withdrawals,
+// the swap's signature is saved before it goes out, so a crash mid-way is finished or refunded later.
+
+const WSOL = 'So11111111111111111111111111111111111111112';
+const MAX_SWAP_OVERHEAD = 30_000_000;   // fees and token-account rent a swap may add on top of its amount (0.03 SOL)
+let buybackBusy = false;
+
+async function jupiter(pathname, body) {
+  const headers = { accept: 'application/json' };
+  if (cfg.jupiterKey) headers['x-api-key'] = cfg.jupiterKey;
+  if (body) headers['content-type'] = 'application/json';
+  const res = await fetch(cfg.jupiterUrl + pathname, {
+    method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(`Jupiter ${pathname.split('?')[0]}: ${data.error || res.status}`);
+  return data;
+}
+
+// The treasury's accounts for the token (classic SPL or Token-2022, whichever the mint uses).
+async function tokenAccounts(mint) {
+  const res = await connection.getParsedTokenAccountsByOwner(treasury.publicKey, { mint }, 'confirmed');
+  return res.value.map((a) => ({
+    pubkey: a.pubkey,
+    programId: a.account.owner,
+    amount: BigInt(a.account.data.parsed.info.tokenAmount.amount),
+    decimals: a.account.data.parsed.info.tokenAmount.decimals,
+  }));
+}
+const sumTokens = (accounts) => accounts.reduce((n, a) => n + a.amount, 0n);
+
+// SPL "BurnChecked" (instruction 15); the same layout works for Token-2022.
+function burnIx(acct, mint, amount) {
+  const data = Buffer.alloc(10);
+  data[0] = 15;
+  data.writeBigUInt64LE(amount, 1);
+  data[9] = acct.decimals;
+  return new web3.TransactionInstruction({
+    programId: acct.programId,
+    keys: [
+      { pubkey: acct.pubkey, isSigner: false, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: true },
+      { pubkey: treasury.publicKey, isSigner: true, isWritable: false },
+    ],
+    data,
+  });
+}
+
+// Burns what a confirmed swap bought: the treasury's token balance above what it held before the swap,
+// so tokens that were already in the wallet are never touched.
+async function burnRun(run) {
+  const mint = new web3.PublicKey(cfg.buybackMint);
+  const accounts = (await tokenAccounts(mint)).filter((a) => a.amount > 0n).sort((a, b) => (b.amount > a.amount ? 1 : -1));
+  let left = sumTokens(accounts) - BigInt(run.before || '0');
+  if (left <= 0n) return false;   // not visible yet; the next pass tries again
+  const total = left;
+  const tx = new web3.Transaction();
+  for (const acct of accounts) {
+    if (left <= 0n) break;
+    const take = acct.amount < left ? acct.amount : left;
+    tx.add(burnIx(acct, mint, take));
+    left -= take;
+    db.buyback.decimals = acct.decimals;
+  }
+  const sig = await web3.sendAndConfirmTransaction(connection, tx, [treasury], { commitment: 'confirmed' });
+  run.burnSig = sig;
+  run.tokens = Number(total);
+  run.status = 'burned';
+  db.buyback.burned += Number(total);
+  saveNow();
+  console.log(`[loudr] burned ${total} tokens bought for ${run.sol / LAMPORTS} SOL: ${sig}`);
+  return true;
+}
+
+// Finishes swaps and burns that a restart or a flaky connection left half done.
+async function reconcileBuybacks() {
+  for (const run of db.buyback.runs) {
+    try {
+      if (run.status === 'pending') {
+        if (!run.swapSig) { db.buyback.pending += run.sol; run.status = 'failed'; saveNow(); continue; }
+        const outcome = await chainOutcome({ signature: run.swapSig, lastValidBlockHeight: run.lastValidBlockHeight });
+        if (outcome === 'confirmed') { run.status = 'swapped'; db.buyback.spent += run.sol; saveNow(); }
+        else if (outcome) { run.status = outcome; db.buyback.pending += run.sol; saveNow(); }
+      }
+      if (run.status === 'swapped') await burnRun(run);
+    } catch (e) { console.warn('Could not finish a buyback:', e.message); }
+  }
+}
+
+async function runBuyback() {
+  const bb = db.buyback;
+  const amount = bb.pending;
+  if (amount < cfg.buybackMin) return;
+
+  if (DEMO) {
+    bb.pending -= amount; bb.spent += amount;
+    bb.runs.push({ at: new Date().toISOString(), sol: amount, status: 'simulated', swapSig: null, burnSig: null, tokens: null });
+    save();
+    return;
+  }
+
+  const balance = await connection.getBalance(treasury.publicKey, 'confirmed');
+  if (balance < totalPots + FEE_RESERVE + amount + MAX_SWAP_OVERHEAD) return;   // never spend what pots are owed
+  const mint = new web3.PublicKey(cfg.buybackMint);
+  const before = sumTokens(await tokenAccounts(mint));
+
+  const quote = await jupiter(`/quote?inputMint=${WSOL}&outputMint=${mint.toBase58()}&amount=${amount}&slippageBps=${cfg.buybackSlippageBps}`);
+  const swap = await jupiter('/swap', {
+    quoteResponse: quote,
+    userPublicKey: treasury.publicKey.toBase58(),
+    wrapAndUnwrapSol: true,
+    dynamicComputeUnitLimit: true,
+    prioritizationFeeLamports: 'auto',
+  });
+  const tx = web3.VersionedTransaction.deserialize(Buffer.from(swap.swapTransaction, 'base64'));
+  if (!tx.message.staticAccountKeys[0].equals(treasury.publicKey)) throw new Error('swap fee payer is not the treasury');
+
+  // Dry-run it first: the treasury must lose no more than the buyback amount plus fees.
+  const sim = await connection.simulateTransaction(tx, {
+    sigVerify: false, commitment: 'confirmed',
+    accounts: { encoding: 'base64', addresses: [treasury.publicKey.toBase58()] },
+  });
+  if (sim.value.err) throw new Error('swap simulation failed: ' + JSON.stringify(sim.value.err));
+  const after = sim.value.accounts && sim.value.accounts[0] ? sim.value.accounts[0].lamports : null;
+  if (after == null || balance - after > amount + MAX_SWAP_OVERHEAD) throw new Error('swap would spend more than the buyback fund');
+
+  tx.sign([treasury]);
+  const run = {
+    at: new Date().toISOString(), sol: amount, status: 'pending',
+    swapSig: bs58.encode(tx.signatures[0]), lastValidBlockHeight: swap.lastValidBlockHeight || null,
+    burnSig: null, tokens: null, before: before.toString(),
+  };
+  bb.pending -= amount;
+  bb.runs.push(run);
+  saveNow();
+
+  buybackInFlight = amount;
+  let outcome = null;
+  try {
+    await connection.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
+    const res = await connection.confirmTransaction(
+      { signature: run.swapSig, blockhash: tx.message.recentBlockhash, lastValidBlockHeight: swap.lastValidBlockHeight }, 'confirmed');
+    outcome = res.value.err ? 'failed' : 'confirmed';
+  } catch (e) {
+    if (e instanceof web3.SendTransactionError) outcome = 'failed';
+    else outcome = await chainOutcome({ signature: run.swapSig, lastValidBlockHeight: run.lastValidBlockHeight }).catch(() => null);   // unclear: ask the chain, or leave it to reconcile
+  } finally { buybackInFlight = 0; }
+
+  if (outcome === 'confirmed') {
+    run.status = 'swapped'; bb.spent += amount; saveNow();
+    console.log(`[loudr] bought back with ${amount / LAMPORTS} SOL: ${run.swapSig}`);
+    refreshTreasury();
+    await burnRun(run).catch((e) => console.warn('Burn will be retried:', e.message));
+  } else if (outcome) {
+    run.status = outcome; bb.pending += amount; saveNow();
+    console.warn(`[loudr] buyback swap ${outcome}; the SOL stays in the fund`);
+  }
+}
+
+async function buybackTick() {
+  if (!BUYBACK || state !== 'active' || buybackBusy) return;
+  buybackBusy = true;
+  try {
+    if (!DEMO) await reconcileBuybacks();
+    await runBuyback();
+  } catch (e) {
+    console.warn('Buyback skipped:', e.message);
+  } finally { buybackBusy = false; }
+}
+
 // ───────────────────────────── connection lifecycle ─────────────────────────────
+
+// Name and topics come with "find" and with "profile" (changed while searching or chatting).
+function applyProfile(s, m) {
+  if ('name' in m) {
+    const name = cleanName(m.name);
+    s.name = name; s.user.name = name || undefined;
+    save();
+    send(s, { type: 'profile', name, rejected: !name && typeof m.name === 'string' && m.name.trim().length > 0 });
+  }
+  if ('topics' in m) s.topics = cleanTopics(m.topics);
+}
 
 function onHello(s, m) {
   if (s.user) return;
@@ -518,12 +820,18 @@ function onHello(s, m) {
   }
   s.uid = uid; s.user = u;
   s.cc = countryFor(s.req, s.ip, m.region);
+  s.name = u.name || null;
+  if (s.cc) u.cc = s.cc;
+  rollDay(u);
   byUid.set(uid, s);
 
   send(s, {
     type: 'welcome',
     token,
-    me: { pot: u.pot, earned: u.earned, withdrawn: u.withdrawn, cc: s.cc },
+    me: {
+      pot: u.pot, earned: u.earned, withdrawn: u.withdrawn, cc: s.cc, name: s.name,
+      dayEarned: u.dayEarned, streak: streakOf(u), chats: u.chats || 0, msgs: u.msgs || 0,
+    },
     config: {
       demo: DEMO,
       maxReward: cfg.maxReward,
@@ -531,6 +839,11 @@ function onHello(s, m) {
       dailyCap: cfg.dailyCap,
       pumpUrl: cfg.pumpUrl,
       treasury: treasury ? treasury.publicKey.toBase58() : null,
+      topics: TOPICS,
+      maxTopics: MAX_TOPICS,
+      reactions: REACTIONS,
+      icebreakers: ICEBREAKERS,
+      buyback: BUYBACK ? { share: cfg.buybackShare, mint: cfg.buybackMint || null } : null,
     },
   });
   send(s, statsMsg());
@@ -543,10 +856,18 @@ function onMessage(s, raw) {
   if (m.type === 'hello') return onHello(s, m);
   if (!s.user) return;
   switch (m.type) {
-    case 'find': return enqueue(s);
+    case 'find': applyProfile(s, m); return enqueue(s);
+    case 'profile': applyProfile(s, m); if (waiting.includes(s)) matchmake(); return;
     case 'stop': dequeue(s); return endChat(s, 'left');
     case 'msg': return onMsg(s, m);
     case 'typing': if (s.partner) send(s.partner, { type: 'typing', on: !!m.on }); return;
+    case 'react': {
+      if (!s.partner || typeof m.id !== 'string' || !REACTIONS.includes(m.emoji)) return;
+      const now = Date.now();
+      if (now - (s.lastReactAt || 0) < 300) return;
+      s.lastReactAt = now;
+      return send(s.partner, { type: 'react', id: m.id.slice(0, 16), emoji: m.emoji });
+    }
     case 'withdraw': onWithdraw(s, m).catch((e) => console.error(e)); return;
     case 'report':
       if (!s.partner) return;
@@ -569,7 +890,25 @@ function dropSession(s) {
 }
 
 function statsMsg() {
-  return { type: 'stats', online: byUid.size, pool: poolAvailable(), paidOut: db.stats.paidOut, reward: currentReward() };
+  return {
+    type: 'stats', online: byUid.size, pool: poolAvailable(), paidOut: db.stats.paidOut, reward: currentReward(),
+    buyback: BUYBACK ? { fund: db.buyback.pending, spent: db.buyback.spent, burned: db.buyback.burned, decimals: db.buyback.decimals } : null,
+  };
+}
+
+// Top earners today and of all time. Only the name someone chose and their country are shown.
+let boardCache = null, boardAt = 0;
+function leaderboard() {
+  if (boardCache && Date.now() - boardAt < 15_000) return boardCache;
+  const d = today();
+  const users = Object.values(db.users).filter((u) => u.earned > 0);
+  const row = (u, amount) => ({ name: u.name || null, cc: u.cc || null, amount, streak: streakOf(u) });
+  boardCache = {
+    today: users.filter((u) => u.day === d && u.dayEarned > 0).sort((a, b) => b.dayEarned - a.dayEarned).slice(0, 10).map((u) => row(u, u.dayEarned)),
+    all: [...users].sort((a, b) => b.earned - a.earned).slice(0, 10).map((u) => row(u, u.earned)),
+  };
+  boardAt = Date.now();
+  return boardCache;
 }
 
 // ───────────────────────────── http + ws ─────────────────────────────
@@ -610,6 +949,22 @@ app.get('/api/payouts', (req, res) => {
   });
 });
 app.get('/payouts', (_req, res) => res.redirect(301, '/payout'));
+app.get('/api/leaderboard', (_req, res) => {
+  if (state !== 'active') return res.status(503).set('Retry-After', '1').json({ ok: false, state });
+  res.set('Cache-Control', 'no-store').json(leaderboard());
+});
+// Every buyback, with its swap and burn transactions.
+app.get('/api/burns', (_req, res) => {
+  if (state !== 'active') return res.status(503).set('Retry-After', '1').json({ ok: false, state });
+  const bb = db.buyback;
+  const items = bb.runs.filter((r) => r.status === 'burned' || r.status === 'swapped' || r.status === 'simulated')
+    .slice(-50).reverse()
+    .map((r) => ({ at: r.at, sol: r.sol, status: r.status, swapSig: r.swapSig || null, burnSig: r.burnSig || null, tokens: r.tokens }));
+  res.set('Cache-Control', 'no-store').json({
+    enabled: BUYBACK, demo: DEMO, share: cfg.buybackShare, mint: cfg.buybackMint || null, min: cfg.buybackMin,
+    fund: bb.pending, spent: bb.spent, burned: bb.burned, decimals: bb.decimals, items,
+  });
+});
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 // Who may open a chat connection: the origins listed in APP_ORIGIN, plus a page served by this
@@ -635,7 +990,7 @@ wss.on('connection', (ws, req) => {
   ipCounts.set(ip, count);
 
   const s = {
-    ws, req, ip, uid: null, user: null, cc: null, partner: null,
+    ws, req, ip, uid: null, user: null, cc: null, name: null, topics: [], partner: null,
     waitingSince: 0, lastPartnerUid: null, pending: [], recent: [], lastQualAt: 0, flood: [],
     backlog: [], alive: true, dropped: false,
   };
@@ -674,13 +1029,17 @@ function activate() {
   keepLock();
   state = 'active';
   console.log(DEMO
-    ? '[banter] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
-    : `[banter] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
+    ? '[loudr] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
+    : `[loudr] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
 
   if (!DEMO) {
     refreshTreasury().then(reconcileWithdrawals);
     setInterval(refreshTreasury, 30_000);
     setInterval(reconcileWithdrawals, 30_000);
+  }
+  if (BUYBACK) {
+    setInterval(buybackTick, DEMO ? 20_000 : 60_000);
+    console.log(`[loudr] buyback on: ${cfg.buybackShare * 100}% of every message goes to buying back and burning${DEMO ? ' (simulated)' : ` ${cfg.buybackMint}`}`);
   }
   // Answer everyone who connected while this server was waiting.
   for (const s of sessions) {
@@ -691,17 +1050,17 @@ function activate() {
 
 function start() {
   server.listen(cfg.port, () => {
-    console.log(`[banter] listening on http://localhost:${cfg.port}`);
-    if (!geoip) console.log('[banter] geoip-lite not installed: countries come from proxy headers only.');
+    console.log(`[loudr] listening on http://localhost:${cfg.port}`);
+    if (!geoip) console.log('[loudr] geoip-lite not installed: countries come from proxy headers only.');
   });
   state = 'standby';
   let announced = false;
   const attempt = () => {
     if (state !== 'standby') return;
     let got = false;
-    try { got = tryLock(); } catch (e) { console.error('[banter] data lock error:', e.message); }
+    try { got = tryLock(); } catch (e) { console.error('[loudr] data lock error:', e.message); }
     if (got) return activate();
-    if (!announced) { announced = true; console.log('[banter] standby: waiting for the running server to hand over the data'); }
+    if (!announced) { announced = true; console.log('[loudr] standby: waiting for the running server to hand over the data'); }
     setTimeout(attempt, 250);
   };
   attempt();
@@ -713,16 +1072,16 @@ async function shutdown() {
   stopping = true;
   const wasActive = state === 'active';
   state = 'stopping';
-  console.log('[banter] stopping');
+  console.log('[loudr] stopping');
   server.close();
   // 1012 = "service restart": browsers reconnect straight away and land on the new server.
   for (const s of sessions) s.ws.close(1012, 'restarting');
   if (wasActive) {
     const deadline = Date.now() + STOP_GRACE_MS;
-    while (inFlight.size && Date.now() < deadline) await sleep(100);
-    try { saveNow(); } catch (e) { console.error('[banter] final save failed:', e.message); }
+    while ((inFlight.size || buybackInFlight) && Date.now() < deadline) await sleep(100);
+    try { saveNow(); } catch (e) { console.error('[loudr] final save failed:', e.message); }
     releaseLock();
-    console.log('[banter] data handed over');
+    console.log('[loudr] data handed over');
   }
   process.exit(0);
 }

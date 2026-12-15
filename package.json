@@ -1,7 +1,7 @@
 {
-  "name": "banter",
+  "name": "loudr",
   "version": "1.0.0",
-  "description": "Banter — socialize and earn. Talk to strangers, fill your pot with SOL.",
+  "description": "loudr — say it loud, get paid for it. Talk to strangers, fill your pot with SOL; every message buys back and burns.",
   "private": true,
   "main": "server.js",
   "scripts": {
