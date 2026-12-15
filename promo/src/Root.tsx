@@ -1,6 +1,7 @@
 import React from 'react';
 import { Composition } from 'remotion';
 import { Promo, PromoProps, TOTAL_FRAMES } from './Promo';
+import { Loudr, LOUDR_FRAMES } from './Loudr';
 
 const defaults: PromoProps = {
   // The two people in the chat. Left screen is `a`, right screen is `b`.
@@ -14,6 +15,15 @@ const defaults: PromoProps = {
 };
 
 export const Root: React.FC = () => (
+  <>
+  <Composition
+    id="Loudr"
+    component={Loudr}
+    durationInFrames={LOUDR_FRAMES}
+    fps={30}
+    width={1920}
+    height={1080}
+  />
   <Composition
     id="Promo"
     component={Promo}
@@ -23,4 +33,5 @@ export const Root: React.FC = () => (
     height={1080}
     defaultProps={defaults}
   />
+  </>
 );

@@ -1,11 +1,12 @@
 {
-  "name": "banter-promo",
+  "name": "loudr-promo",
   "version": "1.0.0",
   "private": true,
-  "description": "Banter promo video (Remotion)",
+  "description": "loudr promo videos (Remotion)",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Promo out/banter-promo.mp4"
+    "render": "remotion render src/index.ts Loudr out/loudr-promo.mp4",
+    "render:old": "remotion render src/index.ts Promo out/banter-promo.mp4"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.549",

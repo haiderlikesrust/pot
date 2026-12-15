@@ -1,81 +1,50 @@
 <!doctype html>
-<!-- Source for banner.png (1500×500, 3:1). Re-export by screenshotting this page at that size. -->
-<html lang="en">
+<html>
 <head>
 <meta charset="utf-8">
-<title>Banter banner</title>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
+<!-- loudr 3:1 banner. Export: headless Edge at 3000x1000 (see the README line in the commit). -->
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Mono:wght@500&family=Figtree:wght@500;600&display=swap" rel="stylesheet">
 <style>
-  * { box-sizing: border-box; margin: 0; }
-  html, body { width: 1500px; height: 500px; overflow: hidden; }
+  html, body { margin: 0; width: 3000px; height: 1000px; overflow: hidden; }
   body {
-    position: relative; background: #0b0b0e; color: #f4f2ec;
-    font-family: "Manrope", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    position: relative; background: #f6f4ef; font-family: Figtree, sans-serif; color: #23211d;
+    background-image:
+      radial-gradient(1000px 760px at 50% 48%, rgba(62, 106, 86, .16), transparent 70%),
+      radial-gradient(700px 520px at 64% 82%, rgba(216, 154, 58, .14), transparent 70%),
+      radial-gradient(800px 600px at 8% 10%, rgba(216, 154, 58, .07), transparent 70%);
   }
-  .glow { position: absolute; right: -200px; top: -260px; width: 1000px; height: 1000px; border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(214, 255, 63, .16), rgba(214, 255, 63, 0) 100%); }
-  .left { position: absolute; left: 92px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
-  .eyebrow { align-self: flex-start; font: 700 16px "JetBrains Mono", monospace; letter-spacing: .16em; text-transform: uppercase;
-    color: #d6ff3f; border: 1.5px solid #3a3a45; padding: 9px 18px; border-radius: 999px; }
-  .word { display: flex; align-items: center; gap: 24px; margin: 30px 0 26px;
-    font: 800 112px/1 "Unbounded", sans-serif; letter-spacing: -0.05em; }
-  .word svg { width: 116px; height: 116px; flex: none; }
-  .line { font: 700 34px/1.15 "Unbounded", sans-serif; letter-spacing: -0.03em; }
-  .line em { font-style: normal; color: #d6ff3f; }
-
-  .art { position: absolute; right: 96px; top: 58px; width: 470px; }
-  .card { background: #141418; border: 1.5px solid #2a2a33; border-radius: 26px; overflow: hidden; transform: rotate(2deg);
-    box-shadow: 0 40px 100px rgba(0, 0, 0, .6); }
-  .top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1.5px solid #2a2a33; }
-  .flag { width: 36px; height: 27px; border-radius: 5px; flex: none; }
-  .top strong { display: block; font-size: 17px; font-weight: 700; }
-  .top span { font-size: 14px; color: #9b99a7; }
-  .next { margin-left: auto; background: #d6ff3f; color: #0b0b0e !important; font-weight: 700; font-size: 15px !important; padding: 8px 16px; border-radius: 10px; }
-  .body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 9px; }
-  .msg { display: flex; flex-direction: column; max-width: 84%; }
-  .me { align-self: flex-end; align-items: flex-end; }
-  .them { align-self: flex-start; }
-  .bubble { padding: 11px 16px; border-radius: 18px; font-size: 17px; line-height: 1.35; }
-  .me .bubble { background: #d6ff3f; color: #0b0b0e; font-weight: 600; border-bottom-right-radius: 5px; }
-  .them .bubble { background: #1d1d23; border-bottom-left-radius: 5px; }
-  .tag { font: 700 13px "JetBrains Mono", monospace; color: #d6ff3f; margin-top: 5px; padding: 0 3px; }
-  .pot { position: absolute; left: -84px; bottom: -30px; background: #d6ff3f; color: #0b0b0e; border-radius: 20px;
-    padding: 14px 24px; transform: rotate(-5deg); box-shadow: 0 20px 60px rgba(214, 255, 63, .25); }
-  .pot span { display: block; font: 700 12px "JetBrains Mono", monospace; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
-  .pot b { font: 700 30px/1.2 "JetBrains Mono", monospace; }
-  .pot small { font-size: 15px; opacity: .7; }
+  .copy { position: absolute; left: 190px; top: 50%; transform: translateY(-50%); }
+  .mark { display: flex; align-items: center; gap: 30px; margin-bottom: 54px; }
+  .mark svg { width: 118px; height: 118px; }
+  .mark span { font: 700 132px "Bricolage Grotesque"; letter-spacing: -0.05em; }
+  h1 { margin: 0; font: 600 190px/0.95 "Bricolage Grotesque"; letter-spacing: -0.05em; font-variation-settings: "opsz" 96; }
+  h1 em { font-style: normal; color: #3e6a56; position: relative; white-space: nowrap; }
+  h1 em::after { content: ""; position: absolute; left: 2%; right: 2%; bottom: -12px; height: 26px; border-radius: 99px; background: #d89a3a; opacity: .5; }
+  .url { margin-top: 70px; display: inline-flex; align-items: center; gap: 18px; padding: 18px 34px 18px 26px; border-radius: 999px; background: #fffefb; border: 2px solid #e8e3d9; font: 600 44px Figtree; color: #6f6a60; }
+  .url i { width: 18px; height: 18px; border-radius: 50%; background: #4caf7d; box-shadow: 0 0 0 8px rgba(76, 175, 125, .2); }
+  .art { position: absolute; left: 50%; top: 50%; width: 900px; height: 800px; transform: translate(-50%, -50%); }
+  .icon { position: absolute; left: 50%; top: 50%; width: 700px; transform: translate(-50%, -50%) rotate(-4deg); filter: drop-shadow(0 50px 60px rgba(35, 33, 29, .18)); }
+  .coin { position: absolute; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #ffe7a6, #e7b04f 45%, #b9812a 100%); box-shadow: inset 0 0 0 8px rgba(255, 240, 200, .35), 0 24px 40px -12px rgba(138, 91, 18, .45); }
+  .chip { position: absolute; padding: 22px 34px; border-radius: 999px; background: #fffefb; border: 2px solid #e8e3d9; box-shadow: 0 24px 50px -20px rgba(35, 33, 29, .25); font: 500 40px "DM Mono"; white-space: nowrap; }
+  .chip.earn { color: #8a5b12; background: #f7ecd8; border-color: #efdcb8; }
+  .chip.burn { color: #b84e2c; background: #f9e4dc; border-color: #f2cfc2; }
 </style>
 </head>
 <body>
-  <div class="glow"></div>
-
-  <div class="left">
-    <div class="eyebrow">Socialize and earn</div>
-    <div class="word">
-      <svg viewBox="0 0 32 32">
-        <path d="M9 3h14a7 7 0 0 1 7 7v7a7 7 0 0 1-7 7H14l-7.5 6v-6.45A7 7 0 0 1 2 17v-7a7 7 0 0 1 7-7z" fill="#d6ff3f"/>
-        <rect x="9.5" y="11.6" width="13" height="3.6" rx="1.8" fill="#0b0b0e"/>
-      </svg>
-      banter
-    </div>
-    <div class="line">Small talk. <em>Real SOL.</em></div>
-  </div>
-
   <div class="art">
-    <div class="card">
-      <div class="top">
-        <svg class="flag" viewBox="0 0 36 27"><rect width="36" height="27" fill="#009c3b"/><path d="M18 3.4 32.4 13.5 18 23.6 3.6 13.5z" fill="#ffdf00"/><circle cx="18" cy="13.5" r="5.4" fill="#002776"/></svg>
-        <div><strong>Stranger from Brazil</strong><span>Their pot · 0.01820 SOL</span></div>
-        <span class="next">Next</span>
-      </div>
-      <div class="body">
-        <div class="msg them"><div class="bubble">pineapple on pizza, yes or no?</div></div>
-        <div class="msg me"><div class="bubble">yes, no questions</div><span class="tag">+0.00025 SOL</span></div>
-        <div class="msg them"><div class="bubble">bold. what else are you wrong about?</div></div>
-        <div class="msg me"><div class="bubble">I think cereal is a soup</div><span class="tag">+0.00025 SOL</span></div>
-      </div>
-    </div>
-    <div class="pot"><span>Your pot</span><b>0.00436 <small>SOL</small></b></div>
+    <div class="coin" style="width:130px;height:130px;left:40px;top:90px"></div>
+    <div class="coin" style="width:90px;height:90px;right:40px;top:40px"></div>
+    <div class="coin" style="width:110px;height:110px;right:0;bottom:160px"></div>
+    <div class="coin" style="width:70px;height:70px;left:120px;bottom:90px"></div>
+    <img class="icon" src="icon-3d-full.png" alt="">
+    <div class="chip earn" style="left:-300px;top:470px">+0.00100 SOL</div>
+    <div class="chip burn" style="right:-60px;bottom:40px">🔥 bought &amp; burned</div>
   </div>
+  <div class="coin" style="width:84px;height:84px;left:420px;top:230px;opacity:.85"></div>
+  <div class="coin" style="width:56px;height:56px;left:760px;top:690px;opacity:.7"></div>
+  <div class="coin" style="width:64px;height:64px;right:520px;top:180px;opacity:.75"></div>
+  <div class="coin" style="width:96px;height:96px;right:330px;top:620px;opacity:.85"></div>
+  <div class="coin" style="width:44px;height:44px;left:200px;top:640px;opacity:.55"></div>
+  <div class="coin" style="width:40px;height:40px;right:160px;top:300px;opacity:.5"></div>
 </body>
 </html>
