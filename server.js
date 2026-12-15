@@ -161,6 +161,32 @@ function loadDb() {
   totalPots = Object.values(db.users).reduce((n, u) => n + u.pot, 0);
 }
 
+// One-time clean start for loudr: clears the history carried over from Banter (payout list and
+// totals, earnings, leaderboard, streaks, chat counts, reports) once per DATA_EPOCH. What people
+// are still owed is kept: every unwithdrawn pot, withdrawals still in flight and the buyback fund.
+// The data as it was is saved next to it first (live.before-<epoch>.json on the data volume).
+const DATA_EPOCH = 'loudr-1';
+function startEpoch() {
+  if (db.epoch === DATA_EPOCH) return;
+  const backup = DB_FILE.replace(/\.json$/, `.before-${DATA_EPOCH}.json`);
+  if (!fs.existsSync(backup)) fs.writeFileSync(backup, JSON.stringify(db));
+  const users = {};
+  for (const [uid, u] of Object.entries(db.users)) {
+    const inFlight = db.withdrawals.some((w) => w.uid === uid && w.status === 'pending');
+    if (u.pot <= 0 && !u.name && !inFlight) continue;   // nothing owed and nothing chosen: drop
+    users[uid] = { ...u, earned: 0, withdrawn: 0, day: null, dayEarned: 0, streak: 0, streakDay: null, chats: 0, msgs: 0 };
+  }
+  const before = { users: Object.keys(db.users).length, payouts: db.withdrawals.length, paidOut: db.stats.paidOut };
+  db.users = users;
+  db.withdrawals = db.withdrawals.filter((w) => w.status === 'pending');
+  db.stats = { paidOut: 0, earned: 0, messages: 0 };
+  db.reports = [];
+  db.epoch = DATA_EPOCH;
+  totalPots = Object.values(db.users).reduce((n, u) => n + u.pot, 0);
+  saveNow();
+  console.log(`[loudr] fresh start (${DATA_EPOCH}): cleared ${before.payouts} payouts (${before.paidOut / 1e9} SOL) and history for ${before.users} users; kept ${Object.keys(users).length} with an unwithdrawn pot or name (${totalPots / 1e9} SOL owed). Backup: ${backup}`);
+}
+
 let saveTimer = null;
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -1024,7 +1050,7 @@ setInterval(() => {
 
 function activate() {
   hasLock = true;
-  try { loadDb(); }
+  try { loadDb(); startEpoch(); }
   catch (e) { console.error(e.message); releaseLock(); process.exit(1); }
   keepLock();
   state = 'active';
