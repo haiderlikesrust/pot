@@ -649,7 +649,7 @@
       : youY && !themY ? `Just yoinked a ${amt} pot from a stranger on Yoink 🫳 sorry not sorry`
         : !youY && themY ? `Got yoinked by a stranger for ${amt} on Yoink 🫠 trust nobody`
           : `Me and a stranger both yoinked, so nobody got the ${amt} pot on Yoink 💥`;
-    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.origin)}`, '_blank', 'noopener');
+    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.origin)}&via=yoinkbuzz`, '_blank', 'noopener');
   });
 
   function addMsg(who, text, id) {
