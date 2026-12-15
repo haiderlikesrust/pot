@@ -3,57 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>loudr — Say it loud. Get paid for it.</title>
-  <meta name="description" content="loudr pairs you with a stranger who's into what you're into. Every message that gets a reply adds SOL to your pot, and part of every message buys back and burns the token.">
+  <title>Yoink — Talk to a stranger. Split the pot, or yoink it.</title>
+  <meta name="description" content="Yoink pairs you with a stranger. Every reply adds SOL to a pot you share. When the chat ends you both pick in secret: split it, or yoink it all. Both yoink and nobody gets it.">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="loudr">
-  <meta property="og:url" content="https://loudr.online/">
-  <meta property="og:title" content="loudr — Say it loud. Get paid for it.">
-  <meta property="og:description" content="Talk to strangers who are into what you're into. Every reply pays SOL, and part of every message buys back and burns the token.">
-  <meta property="og:image" content="https://loudr.online/brand/banner.png">
+  <meta property="og:site_name" content="Yoink">
+  <meta property="og:title" content="Yoink — Split the pot, or yoink it.">
+  <meta property="og:description" content="Talk to a stranger. Every reply adds SOL to a pot you share. Then you both pick in secret: split, or yoink it all.">
+  <meta property="og:url" content="https://yoink.buzz/">
+  <meta property="og:image" content="https://yoink.buzz/brand/yoink-banner.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:image" content="https://yoink.buzz/brand/yoink-banner.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@loudrdotonline">
-  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#151513" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#0d0d10">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=DM+Mono:wght@400;500&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script>try{var t=localStorage.getItem('loudr.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=yoink-6">
 </head>
 <body>
 
 <header class="nav">
   <div class="nav-inner">
-    <a class="brand" href="/" id="brand" aria-label="loudr home">
-      <svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-        <path class="mark-bubble" d="M16 4c7.2 0 12 4.6 12 10.4S23.2 24.8 16 24.8c-1.3 0-2.6-.15-3.8-.45L7 27.5l1.2-4.6C5.6 21 4 17.9 4 14.4 4 8.6 8.8 4 16 4z"/>
-        <circle class="mark-dot" cx="10.6" cy="14.4" r="1.35"/><circle class="mark-dot" cx="15.4" cy="14.4" r="1.85"/><circle class="mark-coin" cx="21" cy="14.4" r="2.4"/>
-      </svg>
-      <span>loudr</span>
+    <a class="brand" href="/" id="brand" aria-label="Yoink home">
+      <img class="mark" src="/brand/yoink-mark.png" width="44" height="32" alt="">
+      <span class="wordmark">yoink<i>!</i></span>
     </a>
     <nav class="links" id="nav-links" aria-label="Sections">
       <a href="#how">How it works</a>
-      <a href="#features">Features</a>
+      <a href="#rules">The rules</a>
       <a href="#live">Live</a>
-      <a href="#burn">Burn</a>
+      <a href="#pool">The pool</a>
       <a href="#faq">FAQ</a>
       <a href="/payout">Payouts</a>
     </nav>
     <div class="nav-right">
       <span class="pill-demo" id="demo-pill" hidden title="No treasury wallet is configured, so pots and withdrawals are simulated.">Demo</span>
-      <span class="online-chip" title="People on loudr right now"><span class="live-dot"></span><b id="nav-online">–</b><span class="online-word">&nbsp;online</span></span>
-      <a class="icon-btn x-link" href="https://x.com/loudrdotonline" target="_blank" rel="noopener" aria-label="loudr on X"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
-      <button class="icon-btn" id="theme-btn" type="button" aria-label="Switch light or dark mode" title="Light / dark">
-        <svg class="i-sun" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <svg class="i-moon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 14.6A8 8 0 0 1 9.4 4a8 8 0 1 0 10.6 10.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <button class="ca-chip" id="ca-chip" type="button" hidden title="Copy the contract address">
+        <span class="ca-tag">CA</span><span class="ca-text" id="ca-text"></span>
+        <svg class="ca-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       </button>
+      <span class="online-chip" title="People on Yoink right now"><span class="live-dot"></span><b id="nav-online">–</b><span class="online-word">&nbsp;online</span></span>
+      <a class="icon-btn x-link" href="https://x.com/loudrdotonline" target="_blank" rel="noopener" aria-label="Yoink on X"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
       <button class="pot-chip" id="pot-chip" type="button" aria-label="Your pot. Open your stats and withdraw.">
         <span class="pot-coin" aria-hidden="true"></span>
         <span class="pot-amt"><span id="pot-amt">0.00000</span> <small>SOL</small></span>
       </button>
-      <button class="btn btn-primary nav-cta" id="start-btn-nav" type="button">Start talking</button>
+      <button class="btn btn-primary nav-cta" id="start-btn-nav" type="button">Play</button>
       <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-links">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </button>
@@ -63,105 +62,86 @@
 
 <!-- ───────────── Home ───────────── -->
 <main id="view-home">
-  <section class="hero">
-    <div class="hero-copy">
-      <h1>Say it loud.<br><em>Get paid for it.</em></h1>
-      <p class="lede">Meet a stranger who's into what you're into. Every message that gets a reply adds SOL to your pot, and a slice of every message buys back and burns the token.</p>
-
-      <div class="picker" id="hero-picker">
-        <p class="picker-label">I'm into <span class="picker-sub">pick up to 3, or skip it</span></p>
-        <div class="chips" id="hero-topics" role="group" aria-label="Topics"></div>
+  <section class="arena">
+    <div class="versus" aria-hidden="true">
+      <span class="vs-word vs-split">SPLIT</span>
+      <div class="vs-mid">
+        <img class="coin" src="/brand/yoink-coin.png" width="260" height="260" alt="">
+        <span class="vs-or">or</span>
       </div>
+      <span class="vs-word vs-yoink">YOINK</span>
+    </div>
+    <h1 class="arena-h">Talk to a stranger. Fill one pot together.<br><span class="w-yolk">Then pick a side.</span></h1>
+    <p class="arena-lede">Every reply drops SOL into a pot you share. When the chat ends you both choose in secret. Both split: half each. One yoinks: they take it all. <b class="w-burn">Both yoink: nobody gets it.</b></p>
+    <div class="arena-cta">
+      <button class="btn btn-primary btn-xl" id="start-btn" type="button">Find a stranger <span aria-hidden="true">→</span></button>
+      <a class="btn btn-ghost btn-xl" href="#rules">See the payoff</a>
+    </div>
+    <div class="stickers" aria-hidden="true">
+      <span class="sticker s1">💬 every reply fills the pot</span>
+      <span class="sticker s2">⏱ <span class="min-label">1 minute</span> to unlock</span>
+      <span class="sticker s3">🧾 everyone has a record</span>
+    </div>
+  </section>
 
-      <div class="cta-row">
-        <button class="btn btn-primary btn-lg" id="start-btn" type="button">Start a conversation <span aria-hidden="true">→</span></button>
-        <a class="btn btn-soft btn-lg" href="#how">How it works</a>
+  <div class="ticker" aria-label="Live numbers"><div class="ticker-track" id="ticker"><span class="tk-item">Loading the numbers…</span></div></div>
+
+  <section class="zone" id="how">
+    <h2 class="mega">How a round <span class="outline">goes</span></h2>
+    <ol class="rounds">
+      <li class="round">
+        <span class="r-n">01</span>
+        <div><h3>Talk</h3><p>You're matched with a random stranger. Every message that gets a reply adds SOL to <b>the pot on the table</b>, whoever sent it.</p></div>
+        <span class="r-chip">+ SOL per reply</span>
+      </li>
+      <li class="round">
+        <span class="r-n">02</span>
+        <div><h3>Stay</h3><p>The pot unlocks after <b><span class="min-label">1 minute</span></b>. If the chat ends before that, <b class="w-burn">nobody gets the pot</b>. So keep them talking.</p></div>
+        <span class="r-chip r-chip-burn">💨 bail early = lose it</span>
+      </li>
+      <li class="round">
+        <span class="r-n">03</span>
+        <div><h3>Pick</h3><p>When it ends you each get <b><span class="decide-label">12 seconds</span></b> to choose, in secret: <b class="w-split">split</b> or <b class="w-yoink">yoink</b>. Then both cards flip.</p></div>
+        <span class="r-chip r-chip-pick"><i class="w-split">SPLIT</i> / <i class="w-yoink">YOINK</i></span>
+      </li>
+    </ol>
+  </section>
+
+  <section class="zone" id="rules">
+    <h2 class="mega">The <span class="outline">payoff</span></h2>
+    <div class="payoff">
+      <div class="po-axis po-top"><span>They split</span><span>They yoink</span></div>
+      <div class="po-axis po-side"><span>You split</span><span>You yoink</span></div>
+      <div class="po-grid">
+        <div class="po po-ss"><span class="po-e">🤝</span><h3>Split</h3><p>Half the pot each.</p><span class="po-you">you +50%</span></div>
+        <div class="po po-sy"><span class="po-e">🫠</span><h3>Yoinked</h3><p>They take it all.</p><span class="po-you">you +0</span></div>
+        <div class="po po-ys"><span class="po-e">🫳</span><h3>Yoink!</h3><p>You take it all.</p><span class="po-you">you +100%</span></div>
+        <div class="po po-yy"><span class="po-e">💥</span><h3>Nobody</h3><p>Nobody gets it.</p><span class="po-you">pot → back to the pool</span></div>
       </div>
     </div>
-
-    <div class="hero-art" aria-hidden="true">
-      <div class="mock">
-        <div class="mock-top">
-          <span class="avatar"><img src="https://flagcdn.com/jp.svg" alt="" width="40" height="40"></span>
-          <div class="mock-who">
-            <strong>mika</strong>
-            <span>Japan · into <i class="t">🎧 music</i></span>
-          </div>
-          <span class="mock-next">Next</span>
-        </div>
-        <div class="mock-body">
-          <div class="starter"><span>Starter</span>What's the last song you had on repeat?</div>
-          <div class="msg them"><div class="bubble">ok this is embarrassing but it's a city pop playlist from 1983</div></div>
-          <div class="msg me"><div class="bubble">that's not embarrassing, that's taste</div><span class="tag earned">+0.00100 SOL</span><span class="react">❤️</span></div>
-          <div class="msg them"><div class="bubble">ok you get it. send me one back</div></div>
-          <div class="msg me"><div class="bubble">plastic love. obviously.</div><span class="tag earned">+0.00100 SOL</span></div>
-        </div>
-      </div>
-      <div class="float-card fc-pot"><span>Your pot</span><strong>0.00436 <small>SOL</small></strong></div>
-      <div class="float-card fc-burn"><span>🔥 Burned with this chat</span><strong>0.00050 <small>SOL</small></strong></div>
+    <div class="fineprint">
+      <p><b>Records are public.</b> The moment you're matched you see how often your stranger has split and how often they've yoinked. They see yours.</p>
+      <p><b>No pick counts as split.</b> Run out the 12 seconds and you've split.</p>
+      <p><b>You never stake anything.</b> The pot is paid from the reward pool, not from either of you.</p>
     </div>
   </section>
 
-  <section class="stats" aria-label="Live numbers">
-    <div class="stat"><span class="stat-k">Online now</span><span class="stat-v" id="stat-online">–</span></div>
-    <div class="stat"><span class="stat-k">Reward pool</span><span class="stat-v"><span id="stat-pool">–</span> <small>SOL</small></span></div>
-    <div class="stat"><span class="stat-k">Per message</span><span class="stat-v"><span id="stat-reward">–</span> <small>SOL</small></span></div>
-    <div class="stat"><span class="stat-k"><a href="/payout">Paid out ↗</a></span><span class="stat-v"><span id="stat-paid">–</span> <small>SOL</small></span></div>
-    <div class="stat" id="stat-burn-wrap" hidden><span class="stat-k"><a href="/payout#burns">Bought &amp; burned ↗</a></span><span class="stat-v"><span id="stat-burn">–</span> <small>SOL</small></span></div>
-  </section>
-
-  <section class="band" id="how">
-    <p class="kicker">How it works</p>
-    <h2>Three steps. <em>No sign-up.</em></h2>
-    <div class="steps">
-      <article class="card">
-        <span class="step-n">1</span>
-        <h3>Pick a vibe</h3>
-        <p>Choose a name and up to three topics if you like. We look for someone who shares one, and fall back to anyone after a few seconds.</p>
-      </article>
-      <article class="card">
-        <span class="step-n">2</span>
-        <h3>Talk like a person</h3>
-        <p>You both get the same starter question. Every message that gets a reply adds SOL to your pot. Not clicking? Tap Next.</p>
-      </article>
-      <article class="card">
-        <span class="step-n">3</span>
-        <h3>Cash out any time</h3>
-        <p>Your pot is saved in this browser. Paste a Solana address or connect Phantom and it's sent straight to your wallet.</p>
-      </article>
-    </div>
-  </section>
-
-  <section class="band" id="features">
-    <p class="kicker">Features</p>
-    <h2>Made for <em>better</em> conversations</h2>
-    <div class="features">
-      <article class="feat"><span class="feat-i">🎯</span><h3>Topic matching</h3><p>Into crypto, music or memes? We match you with someone who is too.</p></article>
-      <article class="feat"><span class="feat-i">💬</span><h3>Starter questions</h3><p>Every chat opens with a shared question, and you can shuffle for more.</p></article>
-      <article class="feat"><span class="feat-i">❤️</span><h3>Reactions</h3><p>Tap a message to react. Sometimes a 😂 says it better.</p></article>
-      <article class="feat"><span class="feat-i">🌱</span><h3>Daily streaks</h3><p>Earn something every day to keep your streak growing.</p></article>
-      <article class="feat"><span class="feat-i">🏆</span><h3>Leaderboard</h3><p>Pick a name and climb today's top talkers.</p></article>
-      <article class="feat"><span class="feat-i">🔥</span><h3>Buyback &amp; burn</h3><p>20% of every earning message buys the token back and burns it.</p></article>
-    </div>
-  </section>
-
-  <section class="band" id="live">
-    <p class="kicker">Live</p>
-    <h2>Who's talking, <em>who's getting paid</em></h2>
-    <div class="live-grid">
-      <article class="card board-card">
-        <div class="card-head">
-          <h3>Top talkers</h3>
+  <section class="zone" id="live">
+    <h2 class="mega">Score<span class="outline">board</span></h2>
+    <div class="board">
+      <article class="board-panel">
+        <div class="bp-head">
+          <h3>Top earners</h3>
           <div class="seg" role="tablist" aria-label="Leaderboard period">
             <button type="button" role="tab" class="on" aria-selected="true" data-period="today">Today</button>
             <button type="button" role="tab" aria-selected="false" data-period="all">All time</button>
           </div>
         </div>
         <ol class="leaders" id="leaders"></ol>
-        <p class="empty-note" id="leaders-empty" hidden>Nobody has earned yet today. That could be you.</p>
+        <p class="empty-note" id="leaders-empty" hidden>Nobody has won a pot yet today. That could be you.</p>
       </article>
-      <article class="card board-card">
-        <div class="card-head">
+      <article class="board-panel">
+        <div class="bp-head">
           <h3>Latest payouts</h3>
           <a class="text-link" href="/payout">See all ↗</a>
         </div>
@@ -171,80 +151,51 @@
     </div>
   </section>
 
-  <section class="band split" id="burn">
-    <div>
-      <p class="kicker">The pool &amp; the burn</p>
-      <h2>Where the SOL <em>goes</em></h2>
-      <p>loudr is funded by pump.fun creator fees. Every trade of the token pays a small fee into the reward pool, and the pool pays for the conversations.</p>
-      <p>Each earning message is split: <b>80%</b> goes to the person who earned it and <b>20%</b> goes to a buyback fund. The fund buys the token on the market and burns it, so every good conversation shrinks the supply.</p>
-      <p class="pool-links">
-        <a class="btn btn-soft" id="pump-link" href="#" target="_blank" rel="noopener" hidden>Token on pump.fun ↗</a>
-        <a class="btn btn-soft" id="treasury-link" href="#" target="_blank" rel="noopener" hidden>Pool wallet ↗</a>
-        <a class="btn btn-soft" href="/payout#burns">Burn receipts ↗</a>
-      </p>
-    </div>
-    <div class="split-card card">
-      <div class="split-bar" aria-hidden="true"><span class="sb-earn">80%</span><span class="sb-burn">20%</span></div>
-      <ul class="split-legend">
-        <li><span class="dot dot-earn"></span><div><b>To your pot</b><span>Withdraw it whenever you like</span></div></li>
-        <li><span class="dot dot-burn"></span><div><b>Buyback &amp; burn</b><span>Bought in batches, then burned on-chain</span></div></li>
-      </ul>
-      <dl class="split-nums">
-        <div><dt>Reward pool</dt><dd><span id="flow-pool">–</span> <small>SOL</small></dd></div>
-        <div><dt>Waiting to buy</dt><dd><span id="burn-fund">–</span> <small>SOL</small></dd></div>
-        <div><dt>Bought back</dt><dd><span id="burn-spent">–</span> <small>SOL</small></dd></div>
-      </dl>
-      <p class="fine" id="burn-note"></p>
+  <section class="zone" id="pool">
+    <h2 class="mega">The <span class="outline">pool</span></h2>
+    <div class="furnace">
+      <div class="fn-copy">
+        <p>Yoink runs on pump.fun creator fees. Every trade of the token pays into the reward pool, and the pool pays for the pots.</p>
+        <p><b class="w-yolk">100% of the fees go into the game.</b> No buyback, no cut: every reply's full share goes onto the table. And <b>every pot nobody gets (double-yoinked or abandoned early) goes back into the pool</b> for the next pairs.</p>
+        <p class="pool-links">
+          <a class="btn btn-ghost" id="pump-link" href="#" target="_blank" rel="noopener" hidden>Token on pump.fun ↗</a>
+          <a class="btn btn-ghost" id="treasury-link" href="#" target="_blank" rel="noopener" hidden>Pool wallet ↗</a>
+          <a class="btn btn-ghost" href="/payout">Payout receipts ↗</a>
+        </p>
+      </div>
+      <div class="fn-nums">
+        <div class="fn-n"><span>Reward pool</span><strong><span id="flow-pool">–</span> <small>SOL</small></strong></div>
+        <div class="fn-n"><span>Paid out to players</span><strong><span id="pool-paid">–</span> <small>SOL</small></strong></div>
+        <div class="fn-n fn-hot"><span>Pots back in the pool</span><strong><span id="pool-back">–</span> <small>SOL</small></strong></div>
+        <p class="fine">Fees in → pool → pots → your wallet. Nothing is skimmed on the way.</p>
+      </div>
     </div>
   </section>
 
-  <section class="band" id="fair">
-    <p class="kicker">Fair play</p>
-    <h2>Talk like a person, <em>get paid like one</em></h2>
-    <div class="rules">
-      <div class="card rule rule-yes">
-        <h3>Adds to your pot</h3>
-        <ul>
-          <li>Messages the other person replies to</li>
-          <li>Back-and-forth at a human pace</li>
-          <li>Saying something new each time</li>
-        </ul>
-      </div>
-      <div class="card rule rule-no">
-        <h3>Doesn't</h3>
-        <ul>
-          <li>Spam, copy-paste and keyboard mashing</li>
-          <li>Rapid-fire messages, or talking to no one</li>
-          <li>Chatting with yourself from the same network</li>
-        </ul>
-      </div>
+  <section class="zone" id="faq">
+    <h2 class="mega">Fine <span class="outline">print</span></h2>
+    <div class="faq">
+      <details><summary>Do I risk my own SOL?</summary><p>Never. The pot is paid from the reward pool, not from either of you. The worst that happens is you walk away from that chat with nothing.</p></details>
+      <details><summary>Do I need an account or a wallet to start?</summary><p>No. Your pot lives in this browser. You only need a Solana address when you withdraw.</p></details>
+      <details><summary>What if they leave early?</summary><p>If a chat ends before the pot unlocks, nobody gets it and it goes back into the pool. After that it doesn't matter who leaves: you both still get to pick.</p></details>
+      <details><summary>What if I refresh during the pick?</summary><p>Come back quickly and your buttons will still be there. If the 12 seconds run out first, it counts as a split.</p></details>
+      <details><summary>What counts as a reply?</summary><p>A real message the other person answers, at a human pace. Spam, copy-paste, keyboard mashing and playing yourself from the same network don't fill the pot.</p></details>
+      <details><summary>Are my chats saved?</summary><p>No. Messages are passed between you and the other person and never stored. Only your record (splits and yoinks) is kept.</p></details>
     </div>
     <p class="fine center" id="fine-economics"></p>
   </section>
 
-  <section class="band" id="faq">
-    <p class="kicker">FAQ</p>
-    <h2>Good <em>questions</em></h2>
-    <div class="faq">
-      <details><summary>Do I need an account or a wallet to start?</summary><p>No. Your pot lives in this browser. You only need a Solana address when you withdraw.</p></details>
-      <details><summary>How much does a message pay?</summary><p>It tracks the reward pool: the more creator fees come in, the more each message pays, up to a cap. The current figure is always shown above.</p></details>
-      <details><summary>How does the buyback and burn work?</summary><p>20% of what every earning message takes from the pool goes into a buyback fund. When the fund is big enough, it buys the token and burns exactly what it bought. Every swap and burn is listed with its transaction on the payouts page.</p></details>
-      <details><summary>Are my chats saved?</summary><p>No. Messages are passed between you and the other person and never stored. A report only records that it happened.</p></details>
-      <details><summary>What if I clear my browser?</summary><p>Your pot is tied to this browser, so withdraw before clearing it or switching devices.</p></details>
-    </div>
-  </section>
-
-  <section class="closer">
-    <img class="closer-icon" src="/brand/icon-3d.png" alt="" width="150" height="128" loading="lazy">
-    <h2>Somebody out there has a <em>terrible opinion.</em><br>Go find it.</h2>
-    <button class="btn btn-primary btn-lg" id="start-btn-2" type="button">Start talking</button>
+  <section class="finale">
+    <h2>Trust no one.<sup>*</sup></h2>
+    <p class="finale-sub"><sup>*</sup>except maybe the next stranger.</p>
+    <button class="btn btn-primary btn-xl" id="start-btn-2" type="button">Find a stranger <span aria-hidden="true">→</span></button>
   </section>
 
   <footer class="foot">
-    <span class="foot-brand">loudr</span>
-    <a href="/payout">Payouts &amp; burns</a>
+    <span class="foot-brand">yoink!</span>
+    <a href="/payout">Payouts</a>
     <a href="https://x.com/loudrdotonline" target="_blank" rel="noopener">X ↗</a>
-    <span class="foot-fine">18+ only. Rewards are paid from the pool while it has funds and aren't guaranteed.</span>
+    <span class="foot-fine">18+ only. Pots are paid from the reward pool while it has funds and aren't guaranteed.</span>
   </footer>
 </main>
 
@@ -255,11 +206,12 @@
       <div class="orbit" aria-hidden="true">
         <span class="ring ring-1"></span><span class="ring ring-2"></span><span class="ring ring-3"></span>
         <div class="orbit-track" id="orbit"></div>
-        <img class="orbit-core" src="/brand/icon-3d.png" alt="" width="132" height="132">
+        <img class="orbit-core" src="/brand/yoink-coin.png" width="104" height="104" alt="">
       </div>
-      <h2>Finding someone<br>to talk to<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2>
+      <h2>Finding a stranger<span class="dots"><i>.</i><i>.</i><i>.</i></span></h2>
       <p class="search-status"><span class="live-dot"></span><span id="search-mode">Looking for someone</span><span class="search-timer" id="search-timer">0:00</span></p>
       <p class="muted" id="search-sub">Hang tight, this usually takes a few seconds.</p>
+      <p class="burn-note" id="search-burn" hidden></p>
       <div class="lobby card">
         <label class="lobby-row">
           <span>Go by</span>
@@ -277,10 +229,10 @@
 
     <div class="room card" id="stage-room" hidden>
       <div class="partner">
-        <span class="avatar"><img id="p-flag" alt="" width="40" height="40"><span class="flag-fallback" id="p-flag-fallback">?</span></span>
+        <span class="avatar"><img id="p-flag" alt="" width="42" height="42"><span class="flag-fallback" id="p-flag-fallback">?</span></span>
         <div class="partner-meta">
           <strong id="p-name">Stranger</strong>
-          <span><span id="p-where">Somewhere</span><span id="p-shared"></span> · pot <b id="p-pot">0.00000</b></span>
+          <span><span id="p-where">Somewhere</span><span id="p-shared"></span><span class="rec" id="p-rec"></span></span>
         </div>
         <div class="partner-actions">
           <button class="icon-btn" id="sound-btn" type="button" aria-pressed="true" title="Sounds on" aria-label="Toggle sounds">
@@ -288,9 +240,20 @@
             <svg class="i-off" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
           <button class="btn btn-quiet" id="report-btn" type="button" title="Report and leave">Report</button>
-          <button class="btn btn-soft" id="stop-btn" type="button">Stop</button>
+          <button class="btn btn-soft" id="stop-btn" type="button">End</button>
           <button class="btn btn-primary" id="next-btn" type="button">Next</button>
         </div>
+      </div>
+
+      <div class="table-bar" id="table-bar">
+        <div class="tb-pot"><span>On the table</span><strong id="tb-pot">0.00000 <small>SOL</small></strong></div>
+        <div class="tb-lock"><span id="tb-lock-text">Unlocks in <b>1:00</b></span><span class="tb-track"><i id="tb-fill"></i></span></div>
+      </div>
+
+      <div class="snake-alert" id="snake-alert" role="alert" hidden>
+        <span class="sa-icon" aria-hidden="true">🐍</span>
+        <div class="sa-body"><b>Snake alert</b><span id="sa-text"></span></div>
+        <button class="sa-x" id="sa-x" type="button" aria-label="Hide the alert">×</button>
       </div>
 
       <div class="messages" id="messages" aria-live="polite"></div>
@@ -310,10 +273,38 @@
       </div>
       <div class="chat-foot">
         <p class="hint" id="hint" role="status"></p>
-        <div class="today" title="What you've earned today, against the daily cap">
+        <div class="today" title="What you've added to pots today, against the daily cap">
           <span class="streak" id="chat-streak" hidden></span>
           <span class="today-bar"><i id="today-fill"></i></span>
           <span class="today-txt" id="today-txt"></span>
+        </div>
+      </div>
+
+      <!-- The pick, then the reveal. -->
+      <div class="showdown" id="showdown" hidden>
+        <div class="sd-inner" id="sd-pick">
+          <p class="sd-kicker">The pot</p>
+          <p class="sd-pot"><span id="sd-pot">0.00000</span> <small>SOL</small></p>
+          <p class="sd-q">Split it with <b id="sd-who">the stranger</b>, or yoink it all?</p>
+          <p class="sd-warn" id="sd-warn" hidden></p>
+          <div class="sd-clock"><i id="sd-clock"></i></div>
+          <div class="sd-btns" id="sd-btns">
+            <button class="pick pick-split" type="button" data-choice="split">SPLIT<small>half each, if they split too</small></button>
+            <button class="pick pick-yoink" type="button" data-choice="yoink">YOINK<small>all of it, if they don't</small></button>
+          </div>
+          <p class="sd-status"><span class="sd-them" id="sd-them"><i></i><span id="sd-them-text">They're deciding…</span></span></p>
+        </div>
+        <div class="sd-inner" id="sd-reveal" hidden>
+          <p class="sd-kicker" id="rv-kicker">The reveal</p>
+          <div class="rv-cards" id="rv-cards"></div>
+          <h2 class="rv-title" id="rv-title"></h2>
+          <p class="rv-sub" id="rv-sub"></p>
+          <div class="rv-actions">
+            <button class="btn btn-soft" id="rv-share" type="button">Post it on X</button>
+            <button class="btn btn-soft" id="rv-home" type="button">Home</button>
+            <button class="btn btn-primary" id="rv-again" type="button">Next stranger →</button>
+          </div>
+          <p class="rv-next" id="rv-next"></p>
         </div>
       </div>
     </div>
@@ -323,16 +314,17 @@
 <!-- ───────────── Dialogs ───────────── -->
 <dialog id="age-dialog" class="modal">
   <form method="dialog">
-    <h2>Before you jump in</h2>
+    <h2>House rules</h2>
     <ul class="checks">
-      <li>You're 18 or older.</li>
-      <li>Be kind. You're talking to a real person.</li>
-      <li>Don't share personal details, and never send money to anyone you meet here.</li>
+      <li>You're <b>18 or older</b>.</li>
+      <li>Every reply fills <b>one pot you share</b>. Stay a minute or nobody gets it.</li>
+      <li>At the end you both pick: <b class="w-split">split</b> or <b class="w-yoink">yoink</b>. Both yoink = nobody gets it.</li>
+      <li>Be kind in the chat. Don't share personal details, and never send money to anyone you meet here.</li>
     </ul>
     <p class="fine">Chats aren't stored. You can leave or report at any time.</p>
     <div class="modal-actions">
       <button class="btn btn-soft" value="cancel">Not now</button>
-      <button class="btn btn-primary" value="ok">I'm 18+, let's go</button>
+      <button class="btn btn-primary" value="ok">I'm 18+, deal me in</button>
     </div>
   </form>
 </dialog>
@@ -344,12 +336,12 @@
     <p class="big-amt"><span id="w-amt">0.00000</span> <small>SOL</small></p>
 
     <div class="me-stats">
-      <div><span id="me-streak">0</span><small>day streak</small></div>
-      <div><span id="me-chats">0</span><small>chats</small></div>
-      <div><span id="me-msgs">0</span><small>paid messages</small></div>
+      <div><span id="me-games">0</span><small>pots played</small></div>
+      <div><span id="me-splits" class="w-split">0</span><small>times split</small></div>
+      <div><span id="me-yoinks" class="w-yoink">0</span><small>times yoinked</small></div>
     </div>
     <div class="me-today">
-      <div class="me-today-top"><span>Today</span><span id="me-today-txt"></span></div>
+      <div class="me-today-top"><span>Added to pots today</span><span id="me-today-txt"></span></div>
       <span class="today-bar"><i id="me-today-fill"></i></span>
     </div>
     <p class="fine" id="w-totals"></p>
@@ -384,6 +376,6 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="/app.js"></script>
+<script src="/app.js?v=yoink-6"></script>
 </body>
 </html>

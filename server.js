@@ -81,9 +81,11 @@ function validMint(s) {
   try { return s ? new web3.PublicKey(String(s).trim()).toBase58() : ''; } catch { return ''; }
 }
 
-// Demo servers simulate the buyback so the page shows how it works.
-const BUYBACK = cfg.buybackShare > 0 && (DEMO || (cfg.buybackEnabled && !!cfg.buybackMint));
-if (!DEMO && cfg.buybackEnabled && !cfg.buybackMint) console.warn('BUYBACK_ENABLED=1 but no token mint is set (BUYBACK_MINT or PUMP_FUN_URL): buyback stays off.');
+// Yoink has no buyback: 100% of the creator fees go into the game. Every reply pays its full share
+// into the pot, and a pot nobody gets (both yoinked, or a chat that ended too early) goes back into
+// the pool for the next pairs. The buyback code is left in place but switched off.
+const BUYBACK = false;
+if (cfg.buybackEnabled) console.warn('BUYBACK_ENABLED is set but Yoink has no buyback: 100% of the fees go into the game.');
 
 const REWARD_UNIT = 10_000;        // rewards move in steps of 0.00001 SOL
 const FEE_RESERVE = 1_000_000;     // lamports kept back in the treasury for network fees
@@ -95,6 +97,10 @@ const MAX_SOCKETS_PER_IP = 8;
 const STOP_GRACE_MS = 8000;        // how long a stopping server waits for a withdrawal in flight
 const TOPIC_WAIT_MS = 6000;        // how long two people with no topic in common hold out for a better match
 const MAX_TOPICS = 3;
+// Split or yoink: a chat's pot is only up for grabs once it has lasted this long; end it sooner and it burns.
+const TABLE_MIN_MS = Math.max(0, Number(process.env.TABLE_MIN_SECS ?? 60) || 0) * 1000;
+const DECIDE_MS = 12_000;          // how long both people have to pick split or yoink
+const REVEAL_HOLD_MS = 5000;       // nobody gets matched again while the reveal plays
 
 // What people can say they're into. Matching prefers someone who shares one.
 const TOPICS = ['crypto', 'music', 'gaming', 'movies', 'sports', 'tech', 'art', 'food', 'travel', 'memes', 'books', 'fitness'];
@@ -142,7 +148,8 @@ const DB_FILE = path.join(DATA_DIR, DEMO ? 'demo.json' : 'live.json');
 const LOCK_FILE = path.join(DATA_DIR, DEMO ? 'demo.lock' : 'live.lock');
 
 const emptyBuyback = () => ({ pending: 0, spent: 0, burned: 0, decimals: null, runs: [] });
-const emptyDb = () => ({ users: {}, stats: { paidOut: 0, earned: 0, messages: 0 }, demoSpent: 0, withdrawals: [], reports: [], buyback: emptyBuyback() });
+const emptyGame = () => ({ rounds: 0, splits: 0, yoinks: 0, clashes: 0, burned: 0 });
+const emptyDb = () => ({ users: {}, stats: { paidOut: 0, earned: 0, messages: 0 }, demoSpent: 0, withdrawals: [], reports: [], buyback: emptyBuyback(), game: emptyGame() });
 let db = emptyDb();
 let totalPots = 0;
 
@@ -154,6 +161,7 @@ function loadDb() {
   try {
     db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) };
     db.buyback = { ...emptyBuyback(), ...db.buyback };
+    db.game = { ...emptyGame(), ...db.game };
   } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Could not read ${DB_FILE}: ${e.message}`);
     db = emptyDb();
@@ -161,30 +169,30 @@ function loadDb() {
   totalPots = Object.values(db.users).reduce((n, u) => n + u.pot, 0);
 }
 
-// One-time clean start for loudr: clears the history carried over from Banter (payout list and
-// totals, earnings, leaderboard, streaks, chat counts, reports) once per DATA_EPOCH. What people
-// are still owed is kept: every unwithdrawn pot, withdrawals still in flight and the buyback fund.
+// One-time clean start for Yoink: wipes everything carried over from loudr once per DATA_EPOCH:
+// every pot (unwithdrawn ones included), payouts, totals, leaderboard, records, reports and the
+// buyback history and fund. The only things kept are transfers already on their way (withdrawals
+// and buyback swaps still being confirmed), so they finish or get refunded instead of vanishing.
 // The data as it was is saved next to it first (live.before-<epoch>.json on the data volume).
-const DATA_EPOCH = 'loudr-1';
+const DATA_EPOCH = 'yoink-1';
 function startEpoch() {
   if (db.epoch === DATA_EPOCH) return;
   const backup = DB_FILE.replace(/\.json$/, `.before-${DATA_EPOCH}.json`);
   if (!fs.existsSync(backup)) fs.writeFileSync(backup, JSON.stringify(db));
+  const open = (st) => st === 'pending' || st === 'unconfirmed';
+  const withdrawals = db.withdrawals.filter((w) => open(w.status));
   const users = {};
-  for (const [uid, u] of Object.entries(db.users)) {
-    const inFlight = db.withdrawals.some((w) => w.uid === uid && w.status === 'pending');
-    if (u.pot <= 0 && !u.name && !inFlight) continue;   // nothing owed and nothing chosen: drop
-    users[uid] = { ...u, earned: 0, withdrawn: 0, day: null, dayEarned: 0, streak: 0, streakDay: null, chats: 0, msgs: 0 };
+  for (const w of withdrawals) {
+    const u = db.users[w.uid];
+    if (u) users[w.uid] = { pot: 0, earned: 0, withdrawn: 0, day: today(), dayEarned: 0, created: Date.now(), name: u.name };   // somewhere for a refund to land
   }
-  const before = { users: Object.keys(db.users).length, payouts: db.withdrawals.length, paidOut: db.stats.paidOut };
-  db.users = users;
-  db.withdrawals = db.withdrawals.filter((w) => w.status === 'pending');
-  db.stats = { paidOut: 0, earned: 0, messages: 0 };
-  db.reports = [];
+  const runs = (db.buyback.runs || []).filter((r) => r.status === 'pending');
+  const before = { users: Object.keys(db.users).length, payouts: db.withdrawals.length, paidOut: db.stats.paidOut, pots: totalPots };
+  db = { ...emptyDb(), users, withdrawals, buyback: { ...emptyBuyback(), decimals: db.buyback.decimals, runs } };
   db.epoch = DATA_EPOCH;
-  totalPots = Object.values(db.users).reduce((n, u) => n + u.pot, 0);
+  totalPots = 0;
   saveNow();
-  console.log(`[loudr] fresh start (${DATA_EPOCH}): cleared ${before.payouts} payouts (${before.paidOut / 1e9} SOL) and history for ${before.users} users; kept ${Object.keys(users).length} with an unwithdrawn pot or name (${totalPots / 1e9} SOL owed). Backup: ${backup}`);
+  console.log(`[yoink] fresh start (${DATA_EPOCH}): wiped ${before.users} users (${before.pots / 1e9} SOL in pots), ${before.payouts} payouts (${before.paidOut / 1e9} SOL), all history and the buyback fund. Kept ${withdrawals.length} withdrawals and ${runs.length} buyback swaps still in flight. Backup: ${backup}`);
 }
 
 let saveTimer = null;
@@ -232,7 +240,7 @@ function keepLock() {
   heartbeat = setInterval(() => {
     const owner = readLock();
     if (!owner || owner.id !== LOCK_ID) {
-      console.error('[loudr] lost the data lock to another server; stopping so the pots are never written twice');
+      console.error('[yoink] lost the data lock to another server; stopping so the pots are never written twice');
       hasLock = false;
       process.exit(1);
     }
@@ -258,11 +266,12 @@ async function refreshTreasury() {
 }
 
 let buybackInFlight = 0;            // lamports of a buyback swap that is being sent right now
+let onTables = 0;                   // lamports sitting in the pots of chats that haven't been settled yet
 
 // SOL that is in the pool and not yet promised to anyone's pot or to the buyback fund.
 function poolAvailable() {
   if (DEMO) return Math.max(0, cfg.demoPool - db.demoSpent);
-  return Math.max(0, treasuryBalance - totalPots - FEE_RESERVE - db.buyback.pending - buybackInFlight);
+  return Math.max(0, treasuryBalance - totalPots - onTables - FEE_RESERVE - db.buyback.pending - buybackInFlight);
 }
 
 // The buyback's cut of a message whose earner gets `amount`: 20/80 of it with the default split.
@@ -362,6 +371,9 @@ function enqueue(s) {
 
 function compatible(a, b, now) {
   if (a.uid === b.uid) return false;
+  // Still picking split or yoink, or watching the reveal: not ready for the next stranger yet.
+  if (deciding.has(a.uid) || deciding.has(b.uid)) return false;
+  if (now < (a.holdUntil || 0) || now < (b.holdUntil || 0)) return false;
   const justMet = a.lastPartnerUid === b.uid || b.lastPartnerUid === a.uid;
   // Don't hand someone straight back to the person they skipped, unless nobody else turns up.
   if (justMet && !(now - a.waitingSince > 4000 && now - b.waitingSince > 4000)) return false;
@@ -394,11 +406,17 @@ function matchmake() {
 function pair(a, b) {
   const common = shared(a, b);
   const prompt = ICEBREAKERS[crypto.randomInt(ICEBREAKERS.length)];
+  const table = newTable(a, b);
   for (const [me, them] of [[a, b], [b, a]]) {
     me.partner = them;
+    me.table = table;
     me.pending = []; me.recent = []; me.lastQualAt = 0;
     me.user.chats = (me.user.chats || 0) + 1;
-    send(me, { type: 'matched', partner: { cc: them.cc, pot: them.user.pot, name: them.name }, shared: common, prompt });
+    send(me, {
+      type: 'matched', partner: { cc: them.cc, name: them.name, record: recordOf(them.user) }, shared: common, prompt,
+      alert: snakeAlert(them.user),
+      table: { minMs: TABLE_MIN_MS, decideMs: DECIDE_MS },
+    });
   }
   save();
 }
@@ -406,18 +424,151 @@ function pair(a, b) {
 function endChat(s, reason) {
   const p = s.partner;
   if (!p) return;
+  const t = s.table;
   s.partner = null; p.partner = null;
+  s.table = null; p.table = null;
   s.pending = []; p.pending = [];
   s.lastPartnerUid = p.uid; p.lastPartnerUid = s.uid;
   send(p, { type: 'ended', reason });
+  closeTable(t, reason, s.uid);
 }
 
-// Tells someone (and whoever they're talking to) what their pot holds after it changed outside a chat.
+// Tells someone what their pot holds after it changed outside a chat.
 function pushPot(uid) {
   const s = byUid.get(uid);
   if (!s) return;
   send(s, { type: 'pot', pot: s.user.pot, withdrawn: s.user.withdrawn });
-  if (s.partner) send(s.partner, { type: 'partner_pot', pot: s.user.pot });
+}
+
+// ───────────────────────────── the table: split or yoink ─────────────────────────────
+//
+// Replies in a chat don't go to either person's own pot. They pile up in one pot on the table
+// between the two of them. When the chat ends, each picks split or yoink in secret:
+//   both split → half each · one yoinks → they take it all · both yoink → it all gets burned.
+// A chat that ends before TABLE_MIN_MS never reaches the pick: its pot is burned.
+// Until a table is settled its pot is promised, so it is kept out of the pool (onTables).
+
+const openTables = new Set();
+const deciding = new Map();   // uid → the table they're picking on
+
+const recordOf = (u) => ({ games: u.games || 0, yoinks: u.yoinks || 0 });
+
+// A serial yoinker: at least 3 pots played, and yoinked half or more of them, or 3 of their last 5.
+// Only the person matched with them is told; the yoinker never learns they were flagged.
+const SNAKE_MIN_GAMES = 3;
+function snakeAlert(u) {
+  const games = u.games || 0, yoinks = u.yoinks || 0;
+  const recent = Array.isArray(u.recentPicks) ? u.recentPicks : [];
+  const recentYoinks = recent.filter(Boolean).length;
+  if (games < SNAKE_MIN_GAMES) return null;
+  if (yoinks / games < 0.5 && recentYoinks < 3) return null;
+  return { games, yoinks, recentGames: recent.length, recentYoinks, lastWasYoink: recent[recent.length - 1] === 1 };
+}
+
+function newTable(a, b) {
+  const t = { pot: 0, by: { [a.uid]: 0, [b.uid]: 0 }, uids: [a.uid, b.uid], at: Date.now(), picks: {}, phase: 'live', timer: null, deadline: 0 };
+  openTables.add(t);
+  return t;
+}
+
+// A pot nobody gets goes straight back into the pool (on a live server, closing the table frees it).
+function burnFromTable(amount) {
+  if (amount <= 0) return;
+  db.game.burned += amount;
+  if (BUYBACK) db.buyback.pending += amount;
+  else if (DEMO) db.demoSpent -= amount;
+}
+
+function creditFromTable(uid, amount) {
+  if (amount <= 0) return;
+  const u = db.users[uid];
+  if (!u) return burnFromTable(amount);
+  u.pot += amount; u.earned += amount;
+  totalPots += amount;
+  db.stats.earned += amount;
+}
+
+function closeTable(t, reason, leaverUid) {
+  if (!t || t.phase !== 'live') return;
+  if (t.pot <= 0) return finishTable(t, 'empty');
+  if (state === 'stopping') return finishTable(t, 'update');
+  if (reason === 'report') return finishTable(t, 'report', leaverUid);
+  if (Date.now() - t.at < TABLE_MIN_MS) return finishTable(t, 'early');
+  t.phase = 'deciding';
+  t.deadline = Date.now() + DECIDE_MS;
+  for (const uid of t.uids) {
+    deciding.set(uid, t);
+    const s = byUid.get(uid);
+    if (s) send(s, { type: 'decide', pot: t.pot, ms: DECIDE_MS });
+  }
+  // A little grace past the countdown for slow connections. Nobody picked = split.
+  t.timer = setTimeout(() => finishTable(t, 'picked'), DECIDE_MS + 800);
+}
+
+function onPick(s, m) {
+  const t = deciding.get(s.uid);
+  if (!t || t.phase !== 'deciding' || t.picks[s.uid]) return;
+  if (m.choice !== 'split' && m.choice !== 'yoink') return;
+  t.picks[s.uid] = m.choice;
+  send(s, { type: 'picked', choice: m.choice });
+  const other = byUid.get(t.uids.find((u) => u !== s.uid));
+  if (other) send(other, { type: 'they_picked' });
+  if (t.uids.every((u) => t.picks[u])) finishTable(t, 'picked');
+}
+
+function finishTable(t, outcome, reporterUid) {
+  if (t.phase === 'done') return;
+  clearTimeout(t.timer);
+  t.phase = 'done';
+  openTables.delete(t);
+  onTables -= t.pot;
+  const [a, b] = t.uids;
+  for (const uid of t.uids) if (deciding.get(uid) === t) deciding.delete(uid);
+
+  const got = { [a]: 0, [b]: 0 };
+  const picks = { [a]: t.picks[a] || 'split', [b]: t.picks[b] || 'split' };
+  let burned = 0;
+  const half = () => { got[a] = Math.floor(t.pot / 2); got[b] = t.pot - got[a]; };
+
+  if (outcome === 'picked') {
+    const ya = picks[a] === 'yoink', yb = picks[b] === 'yoink';
+    if (ya && yb) { burned = t.pot; db.game.clashes++; }
+    else if (ya) { got[a] = t.pot; db.game.yoinks++; }
+    else if (yb) { got[b] = t.pot; db.game.yoinks++; }
+    else { half(); db.game.splits++; }
+    db.game.rounds++;
+    for (const uid of t.uids) {
+      const u = db.users[uid];
+      if (!u) continue;
+      u.games = (u.games || 0) + 1;
+      if (picks[uid] === 'yoink') u.yoinks = (u.yoinks || 0) + 1;
+      u.recentPicks = [...(Array.isArray(u.recentPicks) ? u.recentPicks : []), picks[uid] === 'yoink' ? 1 : 0].slice(-5);
+    }
+  } else if (outcome === 'update') {
+    half();                                     // the server restarted mid-chat: nobody's fault, share it
+  } else if (outcome === 'report') {
+    got[reporterUid] = t.by[reporterUid] || 0;  // the reporter keeps what they put in; the rest burns
+    burned = t.pot - got[reporterUid];
+  } else if (outcome === 'early') {
+    burned = t.pot;
+  }
+
+  for (const uid of t.uids) creditFromTable(uid, got[uid]);
+  burnFromTable(burned);
+  save();
+
+  const now = Date.now();
+  for (const uid of t.uids) {
+    const s = byUid.get(uid);
+    if (!s) continue;
+    const other = uid === a ? b : a;
+    if (outcome === 'picked') s.holdUntil = now + REVEAL_HOLD_MS;
+    send(s, {
+      type: 'reveal', outcome, pot: t.pot, got: got[uid], burned,
+      mine: picks[uid], theirs: picks[other],
+      me: { pot: s.user.pot, earned: s.user.earned, record: recordOf(s.user) },
+    });
+  }
 }
 
 // ───────────────────────────── earning ─────────────────────────────
@@ -440,6 +591,8 @@ function judge(s, norm) {
 // Pays out messages that were waiting on a reply.
 function settle(s) {
   if (!s.pending.length) return;
+  const t = s.table;
+  if (!t || t.phase !== 'live') { s.pending = []; return; }
   const u = s.user;
   rollDay(u);
   const paid = [];
@@ -450,9 +603,10 @@ function settle(s) {
     if (room <= 0) { blocked = 'cap'; break; }
     const amount = Math.min(currentReward(), room);
     if (amount <= 0) { blocked = 'pool'; break; }
-    u.pot += amount; u.earned += amount; u.dayEarned += amount;
-    totalPots += amount;
-    db.stats.earned += amount;
+    // Onto the table, not into their own pot: who walks away with it is settled when the chat ends.
+    u.dayEarned += amount;
+    t.pot += amount; t.by[s.uid] += amount;
+    onTables += amount;
     const cut = buybackCut(amount);
     db.buyback.pending += cut;
     if (DEMO) db.demoSpent += amount + cut;
@@ -464,8 +618,8 @@ function settle(s) {
     u.msgs = (u.msgs || 0) + paid.length;
     bumpStreak(u);
     save();
-    send(s, { type: 'earn', items: paid, amount: total, pot: u.pot, dayEarned: u.dayEarned, streak: streakOf(u), msgs: u.msgs });
-    if (s.partner) send(s.partner, { type: 'partner_pot', pot: u.pot });
+    send(s, { type: 'earn', items: paid, amount: total, table: t.pot, dayEarned: u.dayEarned, streak: streakOf(u), msgs: u.msgs });
+    if (s.partner) send(s.partner, { type: 'table', pot: t.pot, amount: total });
   }
   if (blocked) send(s, { type: 'noearn', reason: blocked });
 }
@@ -552,7 +706,7 @@ async function reconcileWithdrawals() {
       if (!w.signature) { refundWithdrawal(w, 'failed'); continue; }   // stopped before anything was signed
       try {
         const outcome = await chainOutcome(w);
-        if (outcome) { applyOutcome(w, outcome); console.log(`[loudr] withdrawal ${w.signature} resolved: ${outcome}`); }
+        if (outcome) { applyOutcome(w, outcome); console.log(`[yoink] withdrawal ${w.signature} resolved: ${outcome}`); }
       } catch (e) { console.warn('Could not check a pending withdrawal:', e.message); }
     }
   } finally { reconciling = false; }
@@ -566,7 +720,7 @@ async function onWithdraw(s, m) {
   try { dest = new web3.PublicKey(String(m.address || '').trim()); }
   catch { return fail('That doesn’t look like a Solana address.'); }
   if (!web3.PublicKey.isOnCurve(dest.toBytes())) return fail('Please use a regular wallet address.');
-  if (state !== 'active') return fail('loudr is updating. Try again in a few seconds.');
+  if (state !== 'active') return fail('Yoink is updating. Try again in a few seconds.');
   if (withdrawing.has(uid)) return fail('A withdrawal is already on its way.');
   if (u.pot < cfg.minWithdraw) return fail(`You need at least ${cfg.minWithdraw / LAMPORTS} SOL in your pot to withdraw.`);
   if (Date.now() - (u.lastWithdrawAt || 0) < WITHDRAW_COOLDOWN_MS) return fail('Give it a moment before withdrawing again.');
@@ -576,7 +730,7 @@ async function onWithdraw(s, m) {
   try {
     if (!DEMO) {
       await refreshTreasury();
-      if (state !== 'active') return fail('loudr is updating. Try again in a few seconds.');
+      if (state !== 'active') return fail('Yoink is updating. Try again in a few seconds.');
     }
     const amount = u.pot;
     if (amount < cfg.minWithdraw) return fail('Your pot changed. Try again.');
@@ -713,7 +867,7 @@ async function burnRun(run) {
   run.status = 'burned';
   db.buyback.burned += Number(total);
   saveNow();
-  console.log(`[loudr] burned ${total} tokens bought for ${run.sol / LAMPORTS} SOL: ${sig}`);
+  console.log(`[yoink] burned ${total} tokens bought for ${run.sol / LAMPORTS} SOL: ${sig}`);
   return true;
 }
 
@@ -793,12 +947,12 @@ async function runBuyback() {
 
   if (outcome === 'confirmed') {
     run.status = 'swapped'; bb.spent += amount; saveNow();
-    console.log(`[loudr] bought back with ${amount / LAMPORTS} SOL: ${run.swapSig}`);
+    console.log(`[yoink] bought back with ${amount / LAMPORTS} SOL: ${run.swapSig}`);
     refreshTreasury();
     await burnRun(run).catch((e) => console.warn('Burn will be retried:', e.message));
   } else if (outcome) {
     run.status = outcome; bb.pending += amount; saveNow();
-    console.warn(`[loudr] buyback swap ${outcome}; the SOL stays in the fund`);
+    console.warn(`[yoink] buyback swap ${outcome}; the SOL stays in the fund`);
   }
 }
 
@@ -856,7 +1010,7 @@ function onHello(s, m) {
     token,
     me: {
       pot: u.pot, earned: u.earned, withdrawn: u.withdrawn, cc: s.cc, name: s.name,
-      dayEarned: u.dayEarned, streak: streakOf(u), chats: u.chats || 0, msgs: u.msgs || 0,
+      dayEarned: u.dayEarned, streak: streakOf(u), chats: u.chats || 0, msgs: u.msgs || 0, record: recordOf(u),
     },
     config: {
       demo: DEMO,
@@ -864,15 +1018,21 @@ function onHello(s, m) {
       minWithdraw: cfg.minWithdraw,
       dailyCap: cfg.dailyCap,
       pumpUrl: cfg.pumpUrl,
+      // The token's contract address shown in the nav: exactly what BUYBACK_MINT is set to.
+      mint: validMint(process.env.BUYBACK_MINT) || null,
       treasury: treasury ? treasury.publicKey.toBase58() : null,
       topics: TOPICS,
       maxTopics: MAX_TOPICS,
       reactions: REACTIONS,
       icebreakers: ICEBREAKERS,
       buyback: BUYBACK ? { share: cfg.buybackShare, mint: cfg.buybackMint || null } : null,
+      table: { minMs: TABLE_MIN_MS, decideMs: DECIDE_MS },
     },
   });
   send(s, statsMsg());
+  // Came back (a refresh, a new tab) while a pick was open: hand them the buttons again.
+  const t = deciding.get(uid);
+  if (t && !t.picks[uid]) send(s, { type: 'decide', pot: t.pot, ms: Math.max(0, t.deadline - Date.now()) });
 }
 
 function onMessage(s, raw) {
@@ -894,13 +1054,14 @@ function onMessage(s, raw) {
       s.lastReactAt = now;
       return send(s.partner, { type: 'react', id: m.id.slice(0, 16), emoji: m.emoji });
     }
+    case 'pick': return onPick(s, m);
     case 'withdraw': onWithdraw(s, m).catch((e) => console.error(e)); return;
     case 'report':
       if (!s.partner) return;
       // No transcript is kept — just who flagged whom, so repeat offenders can be spotted.
       db.reports.push({ by: s.uid, against: s.partner.uid, at: new Date().toISOString() });
       save();
-      return endChat(s, 'left');
+      return endChat(s, 'report');
   }
 }
 
@@ -919,6 +1080,7 @@ function statsMsg() {
   return {
     type: 'stats', online: byUid.size, pool: poolAvailable(), paidOut: db.stats.paidOut, reward: currentReward(),
     buyback: BUYBACK ? { fund: db.buyback.pending, spent: db.buyback.spent, burned: db.buyback.burned, decimals: db.buyback.decimals } : null,
+    game: db.game,
   };
 }
 
@@ -928,7 +1090,7 @@ function leaderboard() {
   if (boardCache && Date.now() - boardAt < 15_000) return boardCache;
   const d = today();
   const users = Object.values(db.users).filter((u) => u.earned > 0);
-  const row = (u, amount) => ({ name: u.name || null, cc: u.cc || null, amount, streak: streakOf(u) });
+  const row = (u, amount) => ({ name: u.name || null, cc: u.cc || null, amount, streak: streakOf(u), ...recordOf(u) });
   boardCache = {
     today: users.filter((u) => u.day === d && u.dayEarned > 0).sort((a, b) => b.dayEarned - a.dayEarned).slice(0, 10).map((u) => row(u, u.dayEarned)),
     all: [...users].sort((a, b) => b.earned - a.earned).slice(0, 10).map((u) => row(u, u.earned)),
@@ -1017,7 +1179,7 @@ wss.on('connection', (ws, req) => {
 
   const s = {
     ws, req, ip, uid: null, user: null, cc: null, name: null, topics: [], partner: null,
-    waitingSince: 0, lastPartnerUid: null, pending: [], recent: [], lastQualAt: 0, flood: [],
+    waitingSince: 0, lastPartnerUid: null, pending: [], recent: [], lastQualAt: 0, flood: [], table: null, holdUntil: 0,
     backlog: [], alive: true, dropped: false,
   };
   sessions.add(s);
@@ -1055,8 +1217,8 @@ function activate() {
   keepLock();
   state = 'active';
   console.log(DEMO
-    ? '[loudr] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
-    : `[loudr] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
+    ? '[yoink] active — DEMO mode: pots and withdrawals are simulated. Set TREASURY_SECRET_KEY to pay out real SOL.'
+    : `[yoink] active — LIVE mode: paying out from treasury ${treasury.publicKey.toBase58()}`);
 
   if (!DEMO) {
     refreshTreasury().then(reconcileWithdrawals);
@@ -1065,7 +1227,7 @@ function activate() {
   }
   if (BUYBACK) {
     setInterval(buybackTick, DEMO ? 20_000 : 60_000);
-    console.log(`[loudr] buyback on: ${cfg.buybackShare * 100}% of every message goes to buying back and burning${DEMO ? ' (simulated)' : ` ${cfg.buybackMint}`}`);
+    console.log(`[yoink] buyback on: ${cfg.buybackShare * 100}% of every message goes to buying back and burning${DEMO ? ' (simulated)' : ` ${cfg.buybackMint}`}`);
   }
   // Answer everyone who connected while this server was waiting.
   for (const s of sessions) {
@@ -1076,17 +1238,17 @@ function activate() {
 
 function start() {
   server.listen(cfg.port, () => {
-    console.log(`[loudr] listening on http://localhost:${cfg.port}`);
-    if (!geoip) console.log('[loudr] geoip-lite not installed: countries come from proxy headers only.');
+    console.log(`[yoink] listening on http://localhost:${cfg.port}`);
+    if (!geoip) console.log('[yoink] geoip-lite not installed: countries come from proxy headers only.');
   });
   state = 'standby';
   let announced = false;
   const attempt = () => {
     if (state !== 'standby') return;
     let got = false;
-    try { got = tryLock(); } catch (e) { console.error('[loudr] data lock error:', e.message); }
+    try { got = tryLock(); } catch (e) { console.error('[yoink] data lock error:', e.message); }
     if (got) return activate();
-    if (!announced) { announced = true; console.log('[loudr] standby: waiting for the running server to hand over the data'); }
+    if (!announced) { announced = true; console.log('[yoink] standby: waiting for the running server to hand over the data'); }
     setTimeout(attempt, 250);
   };
   attempt();
@@ -1098,16 +1260,19 @@ async function shutdown() {
   stopping = true;
   const wasActive = state === 'active';
   state = 'stopping';
-  console.log('[loudr] stopping');
+  console.log('[yoink] stopping');
   server.close();
+  // Settle every chat still going: open picks count what was picked (anything else is a split),
+  // and chats still talking are split evenly. Nobody loses a pot to an update.
+  if (wasActive) for (const t of [...openTables]) finishTable(t, t.phase === 'deciding' ? 'picked' : 'update');
   // 1012 = "service restart": browsers reconnect straight away and land on the new server.
   for (const s of sessions) s.ws.close(1012, 'restarting');
   if (wasActive) {
     const deadline = Date.now() + STOP_GRACE_MS;
     while ((inFlight.size || buybackInFlight) && Date.now() < deadline) await sleep(100);
-    try { saveNow(); } catch (e) { console.error('[loudr] final save failed:', e.message); }
+    try { saveNow(); } catch (e) { console.error('[yoink] final save failed:', e.message); }
     releaseLock();
-    console.log('[loudr] data handed over');
+    console.log('[yoink] data handed over');
   }
   process.exit(0);
 }

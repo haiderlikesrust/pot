@@ -1,4 +1,4 @@
-// loudr payouts page: every completed withdrawal and every buyback-and-burn, with their Solana transactions.
+// Yoink payouts page: every completed withdrawal, with its Solana transaction.
 (() => {
   const $ = (id) => document.getElementById(id);
   const LAMPORTS = 1e9;
@@ -136,67 +136,24 @@
     }
   }
 
-  // ── buybacks & burns ──
-  function tokenAmount(raw, decimals) {
-    if (raw == null) return '–';
-    const v = decimals ? raw / 10 ** decimals : raw;
-    return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v.toFixed(0);
-  }
-  function txLink(sig, label) {
-    if (!isSignature(sig)) return '–';
-    const a = link(`https://solscan.io/tx/${sig}`, label, 'Open this transaction on Solscan');
-    a.classList.add('proof-tx');
-    return a;
-  }
-  async function loadBurns() {
+  // ── the reward pool (100% of the creator fees) ──
+  async function loadPool() {
     try {
-      const res = await fetch('/api/burns', { cache: 'no-store' });
+      const res = await fetch('/api/stats', { cache: 'no-store' });
       if (!res.ok) return;
       const d = await res.json();
-      $('b-spent').textContent = (d.spent / LAMPORTS).toFixed(4);
-      $('b-sub').textContent = d.enabled
-        ? `${Math.round(d.share * 100)}% of every earning message · ${(d.fund / LAMPORTS).toFixed(4)} SOL waiting to buy`
-        : 'Switches on once the token is live';
-      const body = $('b-rows');
-      body.textContent = '';
-      for (const r of d.items) {
-        const tr = document.createElement('tr');
-        const time = document.createElement('time');
-        time.dateTime = r.at; time.dataset.at = r.at; time.textContent = ago(r.at); time.title = new Date(r.at).toLocaleString();
-        cell(tr, 'c-when', time);
-        cell(tr, 'c-amt', `${sol(r.sol)} SOL`);
-        cell(tr, 'c-to', r.status === 'burned' ? `🔥 ${tokenAmount(r.tokens, d.decimals)}` : '–');
-        if (r.status === 'simulated') {
-          const tag = document.createElement('span'); tag.className = 'tag-sim'; tag.textContent = 'Simulated';
-          cell(tr, '', tag); cell(tr, '', '–');
-        } else {
-          cell(tr, '', txLink(r.swapSig, 'Swap'));
-          if (r.burnSig) cell(tr, '', txLink(r.burnSig, 'Burn'));
-          else { const t = document.createElement('span'); t.className = 'tag-burn'; t.textContent = 'Burning…'; cell(tr, '', t); }
-        }
-        body.appendChild(tr);
-      }
-      $('b-ledger').hidden = d.items.length === 0;
-      $('b-empty').hidden = d.items.length !== 0;
-      if (!d.enabled) $('b-empty-text').textContent = 'The buyback switches on once the token is live. Burns will show up here with their transactions.';
+      $('b-pool').textContent = (d.pool / LAMPORTS).toFixed(4);
     } catch { /* next round */ }
   }
-
-  $('theme-btn').addEventListener('click', () => {
-    const root = document.documentElement;
-    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    root.dataset.theme = dark ? 'light' : 'dark';
-    try { localStorage.setItem('loudr.theme', root.dataset.theme); } catch {}
-  });
 
   $('p-more').addEventListener('click', () => load(true));
   setInterval(() => {
     if (document.hidden) return;
     load(false);
-    loadBurns();
+    loadPool();
     for (const t of document.querySelectorAll('.ledger time')) t.textContent = ago(t.dataset.at);
   }, REFRESH_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(false); loadBurns(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(false); loadPool(); } });
   load(false);
-  loadBurns();
+  loadPool();
 })();

@@ -6,6 +6,18 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["server.js"],
       "port": 3000
+    },
+    {
+      "name": "yoink-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js"],
+      "port": 3102,
+      "env": {
+        "PORT": "3102",
+        "TABLE_MIN_SECS": "20",
+        "TREASURY_SECRET_KEY": "",
+        "DATA_DIR": "C:/Users/Gamer/AppData/Local/Temp/claude/s/111795670143/scratchpad/yoink-ui-data"
+      }
     }
   ]
 }
